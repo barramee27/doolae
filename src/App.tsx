@@ -4,6 +4,7 @@ import {
   Activity,
   Bot,
   Check,
+  Glasses,
   Home,
   Map as MapIcon,
   MapPin,
@@ -37,8 +38,19 @@ import {
   ChiangMai3DMapPage,
   type MapSubMode,
 } from "./components/ChiangMai3DMapPage";
+import { VrWalkPage } from "./components/VrWalkPage";
 
-type AppTab = "home" | "map" | "coach" | "health" | "garmin";
+type AppTab = "home" | "map" | "vr" | "coach" | "health" | "garmin";
+
+const BASE_PATH = import.meta.env.BASE_URL.endsWith("/")
+  ? import.meta.env.BASE_URL
+  : `${import.meta.env.BASE_URL}/`;
+
+function isVrWalkPathname(): boolean {
+  const pathname = window.location.pathname.replace(/\/+$/, "");
+  const vrPath = `${BASE_PATH}vr-walk`.replace(/\/+$/, "");
+  return pathname === vrPath;
+}
 
 const QUICK_CONDITIONS = [
   "asthma",
@@ -55,8 +67,10 @@ const QUICK_ACTIVITIES = [
   { id: "cyclist", labelEn: "Cycling", labelTh: "ปั่นจักรยาน" },
 ] as const;
 
-function parseHashRoute(hash: string): { tab: AppTab; mapSub: MapSubMode } {
-  const clean = hash.replace(/^#/, "").toLowerCase();
+function parseLocationRoute(): { tab: AppTab; mapSub: MapSubMode } {
+  const clean = window.location.hash.replace(/^#/, "").toLowerCase();
+  if (isVrWalkPathname() || clean === "vr-walk" || clean === "vr")
+    return { tab: "vr", mapSub: "dust" };
   if (clean === "map") return { tab: "map", mapSub: "landmarks" };
   if (clean === "air-map") return { tab: "map", mapSub: "dust" };
   if (clean === "coach") return { tab: "coach", mapSub: "dust" };
@@ -78,7 +92,7 @@ export default function App() {
   } = useI18n();
 
   const [userId, setUserId] = useState<string>(() => getOrCreateUserId());
-  const initialRoute = parseHashRoute(window.location.hash);
+  const initialRoute = parseLocationRoute();
   const [activeTab, setActiveTab] = useState<AppTab>(initialRoute.tab);
   const [mapSubMode, setMapSubMode] = useState<MapSubMode>(initialRoute.mapSub);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
@@ -97,28 +111,45 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Sync URL hash changes (e.g. #home, #map, #air-map, #coach, #health, #garmin)
+  // Sync URL hash & /vr-walk history changes
   useEffect(() => {
-    const onHash = () => {
-      const next = parseHashRoute(window.location.hash);
+    const onRouteChange = () => {
+      const next = parseLocationRoute();
       setActiveTab(next.tab);
       if (next.tab === "map") setMapSubMode(next.mapSub);
     };
-    window.addEventListener("hashchange", onHash);
-    return () => window.removeEventListener("hashchange", onHash);
+    window.addEventListener("hashchange", onRouteChange);
+    window.addEventListener("popstate", onRouteChange);
+    return () => {
+      window.removeEventListener("hashchange", onRouteChange);
+      window.removeEventListener("popstate", onRouteChange);
+    };
   }, []);
 
   const navigate = useCallback((tab: AppTab, subMode?: MapSubMode) => {
     setActiveTab(tab);
     if (subMode) setMapSubMode(subMode);
-    const targetHash =
-      tab === "map"
-        ? subMode === "landmarks"
-          ? "#map"
-          : "#air-map"
-        : `#${tab}`;
-    if (window.location.hash !== targetHash) {
-      window.history.replaceState(null, "", targetHash);
+    try {
+      const search = window.location.search;
+      if (tab === "vr") {
+        if (!isVrWalkPathname()) {
+          window.history.pushState({}, "", `${BASE_PATH}vr-walk${search}`);
+        }
+      } else {
+        const targetHash =
+          tab === "map"
+            ? subMode === "landmarks"
+              ? "#map"
+              : "#air-map"
+            : `#${tab}`;
+        if (isVrWalkPathname()) {
+          window.history.pushState({}, "", `${BASE_PATH}${search}${targetHash}`);
+        } else if (window.location.hash !== targetHash) {
+          window.history.replaceState(null, "", targetHash);
+        }
+      }
+    } catch {
+      // ignore history errors in restricted contexts
     }
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
@@ -193,6 +224,12 @@ export default function App() {
       href: "#air-map",
       label: t("Map (3D)", "แผนที่ 3D"),
       icon: MapIcon,
+    },
+    {
+      id: "vr",
+      href: "#vr-walk",
+      label: t("VR Walk", "เดิน VR"),
+      icon: Glasses,
     },
     {
       id: "coach",
@@ -382,6 +419,7 @@ export default function App() {
                     onOpenMap={() => navigate("map", "dust")}
                     onOpenCoach={() => navigate("coach")}
                     onOpenGarmin={() => navigate("garmin")}
+                    onOpenVrWalk={() => navigate("vr")}
                   />
                 </div>
 
@@ -490,6 +528,8 @@ export default function App() {
             />
           )}
 
+          {activeTab === "vr" && <VrWalkPage aqiData={aqiData} />}
+
           {activeTab === "coach" && (
             <AiCoachPanel
               userId={userId}
@@ -594,6 +634,7 @@ export default function App() {
         open={accountModalOpen}
         userId={userId}
         profile={profile}
+        hasEmailPassword={Boolean(profileData?.hasEmailPassword)}
         isEditing={hasAccount}
         onClose={handleCloseAccountModal}
         onSwitchAccount={handleSwitchAccount}

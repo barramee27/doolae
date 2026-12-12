@@ -92,6 +92,7 @@ interface Props {
   open: boolean;
   userId: string;
   profile: AccountProfileSnapshot | undefined;
+  hasEmailPassword: boolean;
   isEditing: boolean;
   onClose: () => void;
   onSwitchAccount: (nextUserId: string) => void;
@@ -101,13 +102,15 @@ export function AccountSetupModal({
   open,
   userId,
   profile,
+  hasEmailPassword,
   isEditing,
   onClose,
   onSwitchAccount,
 }: Props) {
   const { isThai, t } = useI18n();
   const upsertProfile = useMutation(api.profile.upsertProfile);
-  const signInByEmail = useMutation(api.profile.signInByEmail);
+  const setEmailPassword = useAction(api.profile.setEmailPassword);
+  const signInByEmail = useAction(api.profile.signInByEmail);
   const refreshAirQuality = useAction(api.airQuality.refreshAirQuality);
 
   const [mode, setMode] = useState<"create" | "signin">("create");
@@ -116,6 +119,7 @@ export function AccountSetupModal({
   // Step 1: Account & Basics
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
+  const [accountPassword, setAccountPassword] = useState("");
   const [age, setAge] = useState("");
   const [biologicalSex, setBiologicalSex] = useState<
     "" | "male" | "female" | "other" | "prefer_not_to_say"
@@ -151,6 +155,7 @@ export function AccountSetupModal({
 
   // Sign-in state
   const [signInEmail, setSignInEmail] = useState("");
+  const [signInPassword, setSignInPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -158,6 +163,8 @@ export function AccountSetupModal({
     if (!open || !profile) return;
     setDisplayName(profile.displayName ?? "");
     setEmail(profile.email ?? "");
+    setAccountPassword("");
+    setSignInPassword("");
     setAge(profile.age !== undefined ? String(profile.age) : "");
     setBiologicalSex(profile.biologicalSex ?? "");
     setPreferredLocation(profile.preferredLocation || "chiang-mai");
@@ -206,6 +213,11 @@ export function AccountSetupModal({
   ].filter(Boolean).length;
   const precisionPct = Math.min(100, 20 + filledSignals * 16);
 
+  const normalizedEmail = email.trim().toLowerCase();
+  const needsEmailPassword =
+    Boolean(normalizedEmail) &&
+    (!hasEmailPassword || normalizedEmail !== (profile?.email ?? ""));
+
   const handleSaveAccount = async () => {
     if (!displayName.trim()) {
       setError(
@@ -227,14 +239,34 @@ export function AccountSetupModal({
       setStep(1);
       return;
     }
+    if (needsEmailPassword && accountPassword.length < 8) {
+      setError(
+        "Please set a password (at least 8 characters) to protect email sign-in for your medical record.",
+      );
+      setStep(1);
+      return;
+    }
+    if (accountPassword.length > 0 && accountPassword.length < 8) {
+      setError("Password must be at least 8 characters.");
+      setStep(1);
+      return;
+    }
 
     setBusy(true);
     setError(null);
     try {
+      if (normalizedEmail && accountPassword.length >= 8) {
+        await setEmailPassword({
+          userId,
+          email: normalizedEmail,
+          password: accountPassword,
+        });
+      }
+
       await upsertProfile({
         userId,
         displayName: displayName.trim(),
-        email: email.trim() ? email.trim().toLowerCase() : null,
+        email: normalizedEmail || null,
         age: parsedAge !== undefined ? Math.round(parsedAge) : null,
         biologicalSex: biologicalSex || null,
         preferredLocation: preferredLocation.trim() || "chiang-mai",
@@ -280,11 +312,11 @@ export function AccountSetupModal({
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!signInEmail.trim()) {
+    if (!signInEmail.trim() || !signInPassword) {
       setError(
         t(
-          "Enter the email address you used when creating your account.",
-          "กรุณากรอกอีเมลที่ใช้ตอนสร้างบัญชี",
+          "Enter both your account email address and password.",
+          "กรุณากรอกทั้งอีเมลและรหัสผ่านบัญชีของคุณ",
         ),
       );
       return;
@@ -292,16 +324,15 @@ export function AccountSetupModal({
     setBusy(true);
     setError(null);
     try {
-      const res = await signInByEmail({ email: signInEmail.trim() });
+      const res = await signInByEmail({
+        email: signInEmail.trim(),
+        password: signInPassword,
+      });
       if (!res.found) {
-        setError(
-          t(
-            `No saved account found for "${signInEmail.trim()}". Switch to Create Account to set one up.`,
-            `ไม่พบบัญชีสำหรับอีเมล "${signInEmail.trim()}" กรุณาสลับไปที่ สร้างบัญชี เพื่อตั้งค่าใหม่`,
-          ),
-        );
+        setError(res.error);
         return;
       }
+      setSignInPassword("");
       onSwitchAccount(res.userId);
       onClose();
     } catch (err) {
@@ -407,8 +438,8 @@ export function AccountSetupModal({
           <form onSubmit={(e) => void handleSignIn(e)} className="modal-body">
             <div className="account-info-box">
               {t(
-                "Enter the email you saved when creating your Doolae account to restore your medical record, Garmin connection, symptom journal, and Gemini AI chat history.",
-                "กรอกอีเมลที่เคยบันทึกไว้ตอนสร้างบัญชี Doolae เพื่อเรียกคืนข้อมูลประวัติสุขภาพ การเชื่อมต่อ Garmin บันทึกอาการ และประวัติแชท AI",
+                "Enter your email and password to restore your medical record, Garmin connection, symptom journal, and Gemini AI chat history. Accounts created before passwords were required must first set a password from Edit Profile on the device where they are signed in.",
+                "กรอกอีเมลและรหัสผ่านเพื่อเรียกคืนประวัติการแพทย์ การเชื่อมต่อ Garmin บันทึกอาการ และประวัติแชท AI (บัญชีที่สร้างก่อนระบบรหัสผ่านต้องตั้งรหัสผ่านจากหน้าแก้ไขโปรไฟล์บนอุปกรณ์ที่เข้าสู่ระบบอยู่ก่อน)",
               )}
             </div>
             <label className="form-field">
@@ -418,9 +449,27 @@ export function AccountSetupModal({
               <input
                 type="email"
                 className="input"
+                autoComplete="email"
                 placeholder="you@example.com"
                 value={signInEmail}
                 onChange={(e) => setSignInEmail(e.target.value)}
+                required
+              />
+            </label>
+            <label className="form-field">
+              <span className="profile-label">
+                {t("Password", "รหัสผ่าน")}
+              </span>
+              <input
+                type="password"
+                className="input"
+                autoComplete="current-password"
+                placeholder={t(
+                  "Enter your account password",
+                  "กรอกรหัสผ่านบัญชีของคุณ",
+                )}
+                value={signInPassword}
+                onChange={(e) => setSignInPassword(e.target.value)}
                 required
               />
             </label>
@@ -497,12 +546,48 @@ export function AccountSetupModal({
                     <input
                       type="email"
                       className="input"
+                      autoComplete="email"
                       placeholder="mint@example.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                     />
                   </label>
                 </div>
+
+                {normalizedEmail && (
+                  <label className="form-field">
+                    <span className="profile-label">
+                      {needsEmailPassword
+                        ? t(
+                            "Account Password * (min 8 chars — protects email sign-in)",
+                            "รหัสผ่านบัญชี * (อย่างน้อย 8 ตัวอักษร — ปกป้องการเข้าสู่ระบบด้วยอีเมล)",
+                          )
+                        : t(
+                            "New Password (optional — leave blank to keep current)",
+                            "รหัสผ่านใหม่ (ไม่บังคับ — เว้นว่างเพื่อใช้รหัสผ่านเดิม)",
+                          )}
+                    </span>
+                    <input
+                      type="password"
+                      className="input"
+                      autoComplete="new-password"
+                      minLength={8}
+                      placeholder={
+                        needsEmailPassword
+                          ? t(
+                              "Create a password (at least 8 characters)",
+                              "ตั้งรหัสผ่าน (อย่างน้อย 8 ตัวอักษร)",
+                            )
+                          : t(
+                              "Leave blank to keep your current password",
+                              "เว้นว่างไว้เพื่อใช้รหัสผ่านเดิม",
+                            )
+                      }
+                      value={accountPassword}
+                      onChange={(e) => setAccountPassword(e.target.value)}
+                    />
+                  </label>
+                )}
 
                 <div className="form-grid-2">
                   <label className="form-field">
@@ -971,6 +1056,16 @@ export function AccountSetupModal({
                               "กรุณากรอกอายุระหว่าง 1 ถึง 120 ปี",
                             ),
                           );
+                          return;
+                        }
+                        if (step === 1 && needsEmailPassword && accountPassword.length < 8) {
+                          setError(
+                            "Please set a password (at least 8 characters) to protect email sign-in.",
+                          );
+                          return;
+                        }
+                        if (step === 1 && accountPassword.length > 0 && accountPassword.length < 8) {
+                          setError("Password must be at least 8 characters.");
                           return;
                         }
                         setError(null);

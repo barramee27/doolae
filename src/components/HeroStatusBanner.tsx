@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   Bot,
   Droplets,
+  Glasses,
   MapPin,
   Sparkles,
   Thermometer,
@@ -16,6 +17,7 @@ import { AngKaewDoiSuthepScene, AqiArcGauge } from "./HugCoeurArtwork";
 interface Props {
   aqiData:
     | {
+        aqicnConfigured?: boolean;
         reading: {
           aqi: number;
           pm25?: number;
@@ -56,6 +58,7 @@ interface Props {
   onOpenMap: () => void;
   onOpenCoach: () => void;
   onOpenGarmin: () => void;
+  onOpenVrWalk?: () => void;
 }
 
 export function HeroStatusBanner({
@@ -64,31 +67,47 @@ export function HeroStatusBanner({
   onOpenMap,
   onOpenCoach,
   onOpenGarmin,
+  onOpenVrWalk,
 }: Props) {
   const { isThai, t } = useI18n();
   const reading = aqiData?.reading;
   const advisory = aqiData?.advisory;
   const exposure = aqiData?.exposure;
   const userContext = aqiData?.userContext;
+  const isLoading = aqiData === undefined;
+  const isUnconfigured =
+    (aqiData !== undefined && aqiData.aqicnConfigured === false) ||
+    aqicnConfigured === false;
+  const isLiveConfigured =
+    aqiData?.aqicnConfigured ?? aqicnConfigured ?? false;
 
   const band = getUsAqiVisualBand(reading?.aqi ?? null, isThai);
   const sensitivityLabel = userContext
     ? translateSensitivity(userContext.cardiopulmonarySensitivity, isThai)
     : t("Standard", "ปกติ");
 
-  const localizedAlertBadge =
-    advisory?.alertLevel === "warning"
-      ? t("Protect Airways", "ควรป้องกันทางเดินหายใจ")
-      : advisory?.alertLevel === "caution"
-        ? t("Moderate Caution", "ระมัดระวังปานกลาง")
-        : t("Good to Go", "อากาศดี ออกกำลังได้");
+  const tone: "danger" | "warn" | "good" | "info" = !advisory
+    ? "info"
+    : advisory.alertLevel === "warning"
+      ? "danger"
+      : advisory.alertLevel === "caution"
+        ? "warn"
+        : "good";
 
-  const alertToneClass =
-    advisory?.alertLevel === "warning"
-      ? "pill-danger"
-      : advisory?.alertLevel === "caution"
-        ? "pill-warn"
-        : "pill-good";
+  const localizedAlertBadge =
+    tone === "danger"
+      ? t("Protect Airways", "ควรป้องกันทางเดินหายใจ")
+      : tone === "warn"
+        ? t("Moderate Caution", "ระมัดระวังปานกลาง")
+        : tone === "good"
+          ? t("Good to Go", "อากาศดี ออกกำลังได้")
+          : isLoading
+            ? t("Loading AQI", "กำลังโหลด AQI")
+            : isUnconfigured
+              ? t("AQI Unconfigured", "ยังไม่ตั้งค่า AQI")
+              : t("No AQI Data", "ยังไม่มีข้อมูล AQI");
+
+  const alertToneClass = `pill-${tone}`;
 
   return (
     <section className="da-card da-hero">
@@ -100,12 +119,13 @@ export function HeroStatusBanner({
           <div className="da-place-title">
             <MapPin size={18} aria-hidden="true" />
             <strong>
-              {reading?.stationName ?? t("Chiang Mai · AQICN", "เชียงใหม่ · AQICN")}
+              {reading?.stationName ??
+                t("Chiang Mai · AQICN", "เชียงใหม่ · AQICN")}
             </strong>
           </div>
-          <span className={`da-badge ${aqicnConfigured ? "live" : "snapshot"}`}>
+          <span className={`da-badge ${isLiveConfigured ? "live" : "snapshot"}`}>
             <i />
-            {aqicnConfigured
+            {isLiveConfigured
               ? t("Live AQICN", "ข้อมูลสด AQICN")
               : t("AQICN Unset", "ยังไม่ตั้งค่า AQICN")}
           </span>
@@ -115,9 +135,11 @@ export function HeroStatusBanner({
           aqi={reading ? reading.aqi : null}
           scaleLabel={t("US AQI", "ค่า AQI")}
           statusLabel={
-            !reading && aqicnConfigured === false
+            !reading && isUnconfigured
               ? t("AQICN token needed", "ต้องตั้งค่าโทเค็น AQICN")
-              : band.label
+              : !reading && !isLoading
+                ? t("No station loaded", "ยังไม่ได้โหลดสถานี")
+                : band.label
           }
           hue={band.hue}
           ink={band.ink}
@@ -197,10 +219,20 @@ export function HeroStatusBanner({
                   ? `ค่าฝุ่นปานกลาง (AQI ${reading?.aqi ?? ""}) — ควรลดกิจกรรมหนักกลางแจ้ง`
                   : `อากาศอยู่ในเกณฑ์ปลอดภัยตามโปรไฟล์สุขภาพของคุณ (AQI ${reading?.aqi ?? ""})`
               : advisory.headline
-            : t(
-                "Connecting live Chiang Mai air quality & your Garmin recovery baseline...",
-                "กำลังเชื่อมต่อข้อมูลคุณภาพอากาศสดของเชียงใหม่และค่าสุขภาพ Garmin...",
-              )}
+            : isLoading
+              ? t(
+                  "Connecting live Chiang Mai air quality & your Garmin recovery baseline...",
+                  "กำลังเชื่อมต่อข้อมูลคุณภาพอากาศสดของเชียงใหม่และค่าสุขภาพ Garmin...",
+                )
+              : isUnconfigured
+                ? t(
+                    "Live air-quality data is not configured yet — set AQICN_TOKEN in Convex to enable live Chiang Mai stations.",
+                    "ยังไม่ได้ตั้งค่าข้อมูลคุณภาพอากาศสด — ตั้งค่า AQICN_TOKEN ใน Convex เพื่อโหลดสถานีเชียงใหม่แบบเรียลไทม์",
+                  )
+                : t(
+                    "Load a station below or use GPS to check live air quality before heading outdoors.",
+                    "เลือกสถานีด้านล่างหรือใช้ GPS เพื่อตรวจสอบคุณภาพอากาศสดก่อนออกจากบ้าน",
+                  )}
         </p>
 
         {advisory && advisory.reasons.length > 0 && (
@@ -222,6 +254,18 @@ export function HeroStatusBanner({
             <Bot size={16} />
             {t("Ask Doolae AI Coach", "ถามโค้ช AI ดูแล")}
           </button>
+          {onOpenVrWalk && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={onOpenVrWalk}
+            >
+              <Glasses size={15} />
+              {advisory?.exceedsPersonalThreshold
+                ? t("Take Smoke-Free VR Walk", "เดิน VR ปลอดฝุ่น")
+                : t("Chiang Mai VR Walk", "เดินเที่ยวเชียงใหม่ VR")}
+            </button>
+          )}
           {userContext && !userContext.connected && (
             <button
               type="button"
@@ -243,7 +287,10 @@ export function HeroStatusBanner({
             t("Live station feed", "ฟีดสถานีตรวจวัดสด")}
         </span>
         <span>
-          {t("Personalized via Garmin + Health Profile", "ปรับเกณฑ์เฉพาะบุคคลจาก Garmin และโปรไฟล์สุขภาพ")}
+          {t(
+            "Personalized via Garmin + Health Profile",
+            "ปรับเกณฑ์เฉพาะบุคคลจาก Garmin และโปรไฟล์สุขภาพ",
+          )}
         </span>
       </div>
     </section>
