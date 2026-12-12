@@ -1,13 +1,17 @@
 import {
   Activity,
-  AlertTriangle,
+  ArrowUpRight,
   Bot,
-  CheckCircle2,
+  Droplets,
   MapPin,
-  ShieldAlert,
   Sparkles,
+  Thermometer,
   Watch,
+  Wind,
 } from "lucide-react";
+import { getUsAqiVisualBand } from "../lib/chiangMaiData";
+import { translateSensitivity, useI18n } from "../lib/i18n";
+import { AngKaewDoiSuthepScene, AqiArcGauge } from "./HugCoeurArtwork";
 
 interface Props {
   aqiData:
@@ -19,6 +23,7 @@ interface Props {
           dominantPollutant?: string;
           temperatureC?: number;
           humidityPct?: number;
+          measuredAt?: string;
         } | null;
         advisory: {
           aqiLevel: string;
@@ -47,152 +52,200 @@ interface Props {
         };
       }
     | undefined;
+  aqicnConfigured?: boolean;
+  onOpenMap: () => void;
   onOpenCoach: () => void;
   onOpenGarmin: () => void;
 }
 
 export function HeroStatusBanner({
   aqiData,
+  aqicnConfigured,
+  onOpenMap,
   onOpenCoach,
   onOpenGarmin,
 }: Props) {
+  const { isThai, t } = useI18n();
   const reading = aqiData?.reading;
   const advisory = aqiData?.advisory;
   const exposure = aqiData?.exposure;
   const userContext = aqiData?.userContext;
 
-  const tone =
+  const band = getUsAqiVisualBand(reading?.aqi ?? null, isThai);
+  const sensitivityLabel = userContext
+    ? translateSensitivity(userContext.cardiopulmonarySensitivity, isThai)
+    : t("Standard", "ปกติ");
+
+  const localizedAlertBadge =
     advisory?.alertLevel === "warning"
-      ? "danger"
+      ? t("Protect Airways", "ควรป้องกันทางเดินหายใจ")
       : advisory?.alertLevel === "caution"
-        ? "warn"
-        : "good";
+        ? t("Moderate Caution", "ระมัดระวังปานกลาง")
+        : t("Good to Go", "อากาศดี ออกกำลังได้");
+
+  const alertToneClass =
+    advisory?.alertLevel === "warning"
+      ? "pill-danger"
+      : advisory?.alertLevel === "caution"
+        ? "pill-warn"
+        : "pill-good";
 
   return (
-    <section className={`hero-card hero-${tone}`}>
-      <div className="hero-main">
-        <div className="hero-left">
-          <div className="hero-kicker-row">
-            <span className={`pill pill-${tone}`}>
-              {tone === "danger" ? (
-                <ShieldAlert size={13} />
-              ) : tone === "warn" ? (
-                <AlertTriangle size={13} />
-              ) : (
-                <CheckCircle2 size={13} />
-              )}
-              {tone === "danger"
-                ? "Protect Airways"
-                : tone === "warn"
-                  ? "Moderate Caution"
-                  : "Good to Go"}
-            </span>
-            {reading && (
-              <span className="pill">
-                <MapPin size={12} />
-                {reading.stationName}
-              </span>
-            )}
-            {userContext && (
-              <span
-                className={`pill ${
-                  userContext.cardiopulmonarySensitivity === "high"
-                    ? "pill-danger"
-                    : userContext.cardiopulmonarySensitivity === "elevated"
-                      ? "pill-warn"
-                      : "pill-good"
-                }`}
-              >
-                <Activity size={12} />
-                Sensitivity: {userContext.cardiopulmonarySensitivity} (Limit AQI{" "}
-                {userContext.recommendedAqiAlertThreshold})
-              </span>
-            )}
+    <section className="da-card da-hero">
+      {/* Illustrated Doi Suthep & Ang Kaew Lake Hero Scene */}
+      <div className="da-scene">
+        <AngKaewDoiSuthepScene level={band.level} />
+
+        <div className="da-place">
+          <div className="da-place-title">
+            <MapPin size={18} aria-hidden="true" />
+            <strong>
+              {reading?.stationName ?? t("Chiang Mai · AQICN", "เชียงใหม่ · AQICN")}
+            </strong>
           </div>
-
-          <h2 className="hero-headline">
-            {advisory
-              ? advisory.headline
-              : "Loading your live Chiang Mai air quality & Garmin readiness..."}
-          </h2>
-
-          <p className="hero-sub">
-            {advisory?.guidance[0] ??
-              "Connecting live AQICN stations with your wearable recovery baseline."}
-          </p>
-
-          <div className="btn-row" style={{ marginTop: 14 }}>
-            <button
-              type="button"
-              className="btn btn-primary btn-sm"
-              onClick={onOpenCoach}
-            >
-              <Bot size={15} />
-              Ask doolae AI Coach
-            </button>
-            {userContext && !userContext.connected && (
-              <button
-                type="button"
-                className="btn btn-secondary btn-sm"
-                onClick={onOpenGarmin}
-              >
-                <Watch size={15} />
-                Connect Garmin for Biometrics
-              </button>
-            )}
-          </div>
+          <span className={`da-badge ${aqicnConfigured ? "live" : "snapshot"}`}>
+            <i />
+            {aqicnConfigured
+              ? t("Live AQICN", "ข้อมูลสด AQICN")
+              : t("AQICN Unset", "ยังไม่ตั้งค่า AQICN")}
+          </span>
         </div>
 
-        <div className="hero-right">
-          <div
-            className={`hero-aqi-orb aqi-${advisory?.aqiSeverity ?? "good"}`}
-          >
-            <div className="hero-aqi-num">{reading ? reading.aqi : "—"}</div>
-            <div className="hero-aqi-label">US AQI</div>
-            <div className="hero-aqi-level">
-              {advisory?.aqiLevel ?? "Fetching"}
-            </div>
-          </div>
+        <AqiArcGauge
+          aqi={reading ? reading.aqi : null}
+          scaleLabel={t("US AQI", "ค่า AQI")}
+          statusLabel={
+            !reading && aqicnConfigured === false
+              ? t("AQICN token needed", "ต้องตั้งค่าโทเค็น AQICN")
+              : band.label
+          }
+          hue={band.hue}
+          ink={band.ink}
+        />
 
-          <div className="hero-mini-stats">
-            <div className="hero-stat-box">
-              <span className="meta-label">Your Limit</span>
-              <span className="hero-stat-val">
-                AQI {userContext?.recommendedAqiAlertThreshold ?? 100}
-              </span>
-            </div>
-            <div className="hero-stat-box">
-              <span className="meta-label">Outdoor PM2.5</span>
-              <span className="hero-stat-val">
-                {exposure ? `${exposure.outdoorPm25UgM3} µg/m³` : "—"}
-              </span>
-            </div>
-            <div className="hero-stat-box">
-              <span className="meta-label">WHO Ratio</span>
-              <span className="hero-stat-val">
-                {exposure ? `${exposure.whoMultiple}×` : "—"}
-              </span>
-            </div>
-            <div className="hero-stat-box">
-              <span className="meta-label">HRV / SpO2</span>
-              <span className="hero-stat-val">
-                {userContext?.connected
-                  ? `${userContext.hrvLastNightMs ?? "—"}ms · ${userContext.spo2AvgPct ?? "—"}%`
-                  : "Not linked"}
-              </span>
-            </div>
-          </div>
+        <button type="button" className="da-see-map" onClick={onOpenMap}>
+          {t("View 3D map", "ดูแผนที่ 3D")}
+          <ArrowUpRight size={17} aria-hidden="true" />
+        </button>
+      </div>
+
+      {/* 3-Column Core Stats Row (PM2.5 · Temperature · Humidity) */}
+      <div className="da-stats">
+        <div>
+          <span>
+            <Wind size={17} aria-hidden="true" />
+            PM2.5
+          </span>
+          <strong>
+            {exposure ? exposure.outdoorPm25UgM3 : (reading?.pm25 ?? "—")}{" "}
+            <small>µg/m³</small>
+          </strong>
+        </div>
+        <div>
+          <span>
+            <Thermometer size={17} aria-hidden="true" />
+            {t("Temperature", "อุณหภูมิ")}
+          </span>
+          <strong>
+            {reading?.temperatureC !== undefined ? reading.temperatureC : "—"}{" "}
+            <small>°C</small>
+          </strong>
+        </div>
+        <div>
+          <span>
+            <Droplets size={17} aria-hidden="true" />
+            {t("Humidity", "ความชื้น")}
+          </span>
+          <strong>
+            {reading?.humidityPct !== undefined ? reading.humidityPct : "—"}{" "}
+            <small>%</small>
+          </strong>
         </div>
       </div>
 
-      {advisory && advisory.reasons.length > 0 && (
-        <div className="hero-footer">
-          <Sparkles size={14} color="#0f766e" style={{ flexShrink: 0 }} />
-          <span>
-            <strong>Why this threshold:</strong> {advisory.reasons.join(" · ")}
+      {/* Personalized Threshold + Garmin Summary Strip */}
+      <div className="da-hero-personal">
+        <div className="da-hero-pills">
+          <span className={`pill ${alertToneClass}`}>{localizedAlertBadge}</span>
+          <span className="pill">
+            <Activity size={13} />
+            {t("Your limit:", "ขีดจำกัดของคุณ:")}{" "}
+            <strong>
+              AQI {userContext?.recommendedAqiAlertThreshold ?? 100}
+            </strong>{" "}
+            ({sensitivityLabel})
+          </span>
+          {exposure && (
+            <span className="pill">
+              WHO: <strong>{exposure.whoMultiple}×</strong>
+            </span>
+          )}
+          <span className="pill">
+            <Watch size={13} />
+            {userContext?.connected
+              ? `HRV ${userContext.hrvLastNightMs ?? "—"}ms · SpO2 ${userContext.spo2AvgPct ?? "—"}%`
+              : t("Garmin not linked", "ยังไม่เชื่อม Garmin")}
           </span>
         </div>
-      )}
+
+        <p className="da-hero-headline">
+          {advisory
+            ? isThai
+              ? advisory.alertLevel === "warning"
+                ? `แจ้งเตือนเฉพาะบุคคล: ค่า AQI ${reading?.aqi ?? ""} เกินขีดจำกัดของคุณ (${advisory.personalThreshold})`
+                : advisory.alertLevel === "caution"
+                  ? `ค่าฝุ่นปานกลาง (AQI ${reading?.aqi ?? ""}) — ควรลดกิจกรรมหนักกลางแจ้ง`
+                  : `อากาศอยู่ในเกณฑ์ปลอดภัยตามโปรไฟล์สุขภาพของคุณ (AQI ${reading?.aqi ?? ""})`
+              : advisory.headline
+            : t(
+                "Connecting live Chiang Mai air quality & your Garmin recovery baseline...",
+                "กำลังเชื่อมต่อข้อมูลคุณภาพอากาศสดของเชียงใหม่และค่าสุขภาพ Garmin...",
+              )}
+        </p>
+
+        {advisory && advisory.reasons.length > 0 && (
+          <div className="da-hero-why">
+            <Sparkles size={14} color="#0f766e" style={{ flexShrink: 0 }} />
+            <span>
+              <strong>{t("Why this threshold:", "เหตุผลของเกณฑ์นี้:")}</strong>{" "}
+              {advisory.reasons.join(" · ")}
+            </span>
+          </div>
+        )}
+
+        <div className="btn-row" style={{ marginTop: 12 }}>
+          <button
+            type="button"
+            className="da-primary"
+            onClick={onOpenCoach}
+          >
+            <Bot size={16} />
+            {t("Ask Doolae AI Coach", "ถามโค้ช AI ดูแล")}
+          </button>
+          {userContext && !userContext.connected && (
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={onOpenGarmin}
+            >
+              <Watch size={15} />
+              {t("Connect Garmin", "เชื่อมต่อ Garmin")}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Data Source Footer */}
+      <div className="da-data-line">
+        <span>
+          AQICN ·{" "}
+          {reading?.measuredAt ??
+            t("Live station feed", "ฟีดสถานีตรวจวัดสด")}
+        </span>
+        <span>
+          {t("Personalized via Garmin + Health Profile", "ปรับเกณฑ์เฉพาะบุคคลจาก Garmin และโปรไฟล์สุขภาพ")}
+        </span>
+      </div>
     </section>
   );
 }

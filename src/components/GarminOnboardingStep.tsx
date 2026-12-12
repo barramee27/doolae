@@ -11,6 +11,7 @@ import {
   Unplug,
 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
+import { useI18n } from "../lib/i18n";
 
 interface IntegrationConfig {
   oauthConfigured: boolean;
@@ -58,18 +59,8 @@ function getLocalCalendarDate(): string {
   return `${y}-${m}-${d}`;
 }
 
-function formatTime(ts?: number): string {
-  if (!ts) return "—";
-  return new Date(ts).toLocaleString(undefined, {
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-}
-
 export function GarminOnboardingStep({ userId, config, connection }: Props) {
+  const { isThai, t } = useI18n();
   const connectGarminPersonalApi = useAction(
     api.garmin.connectGarminPersonalApi,
   );
@@ -83,7 +74,17 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
     text: string;
   } | null>(null);
 
-  // Surface OAuth callback status query params returned by /api/garmin/oauth/callback
+  const formatTime = (ts?: number): string => {
+    if (!ts) return "—";
+    return new Date(ts).toLocaleString(isThai ? "th-TH" : "en-GB", {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+  };
+
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const status = params.get("garmin_status");
@@ -93,17 +94,28 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
     if (status === "connected") {
       setFeedback({
         tone: "good",
-        text: "Garmin Connect linked via OAuth 2.0 PKCE. Live Push/Ping webhooks will stream in automatically as your watch syncs.",
+        text: t(
+          "Garmin Connect linked via OAuth 2.0 PKCE. Live Push/Ping webhooks will stream in automatically as your watch syncs.",
+          "เชื่อมต่อ Garmin Connect ผ่าน OAuth 2.0 PKCE สำเร็จแล้ว ระบบจะรับข้อมูลสุขภาพสดอัตโนมัติเมื่อซิงก์นาฬิกา",
+        ),
       });
     } else if (status === "denied") {
       setFeedback({
         tone: "warn",
-        text: `Garmin authorization was cancelled (${message ?? "user denied"}).`,
+        text: t(
+          `Garmin authorization was cancelled (${message ?? "user denied"}).`,
+          `ยกเลิกการอนุญาตเชื่อมต่อ Garmin (${message ?? "ผู้ใช้ปฏิเสธ"})`,
+        ),
       });
     } else {
       setFeedback({
         tone: "danger",
-        text: message ?? "Garmin OAuth callback returned an error.",
+        text:
+          message ??
+          t(
+            "Garmin OAuth callback returned an error.",
+            "เกิดข้อผิดพลาดจากการเชื่อมต่อ Garmin OAuth",
+          ),
       });
     }
 
@@ -112,7 +124,7 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
     const nextSearch = params.toString();
     const cleanUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
     window.history.replaceState({}, "", cleanUrl);
-  }, []);
+  }, [t]);
 
   const isConnected = connection?.status === "connected";
 
@@ -132,7 +144,10 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
     if (!useEnvKey && !trimmed) {
       setFeedback({
         tone: "warn",
-        text: "Paste your Garmin Personal API Key from Garmin Connect Account Settings first.",
+        text: t(
+          "Paste your Garmin Personal API Key from Garmin Connect Account Settings first.",
+          "กรุณาวาง Garmin Personal API Key จากหน้าตั้งค่าบัญชี Garmin Connect ก่อน",
+        ),
       });
       return;
     }
@@ -150,13 +165,25 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
         tone: "good",
         text:
           res.totalIngested > 0
-            ? `Connected to Garmin Personal API (${res.garminUserId}) and synced ${res.totalIngested} real summary records (${res.startDate} to ${res.endDate}).`
-            : `Connected to Garmin Personal API (${res.garminUserId}). No wellness summaries found in ${res.startDate}–${res.endDate} yet; sync your watch with Garmin Connect and click Sync Now.`,
+            ? t(
+                `Connected to Garmin Personal API (${res.garminUserId}) and synced ${res.totalIngested} real summary records (${res.startDate} to ${res.endDate}).`,
+                `เชื่อมต่อ Garmin Personal API (${res.garminUserId}) และซิงก์ข้อมูลจริง ${res.totalIngested} รายการแล้ว (${res.startDate} ถึง ${res.endDate})`,
+              )
+            : t(
+                `Connected to Garmin Personal API (${res.garminUserId}). No wellness summaries found in ${res.startDate}–${res.endDate} yet; sync your watch with Garmin Connect and click Sync Now.`,
+                `เชื่อมต่อ Garmin Personal API (${res.garminUserId}) สำเร็จ แต่ยังไม่พบข้อมูลช่วง ${res.startDate}–${res.endDate} กรุณาซิงก์นาฬิกาแล้วกดซิงก์อีกครั้ง`,
+              ),
       });
     } catch (err) {
       setFeedback({
         tone: "danger",
-        text: extractErrorMessage(err, "Failed to connect Garmin Personal API."),
+        text: extractErrorMessage(
+          err,
+          t(
+            "Failed to connect Garmin Personal API.",
+            "เชื่อมต่อ Garmin Personal API ไม่สำเร็จ",
+          ),
+        ),
       });
     } finally {
       setBusyAction(null);
@@ -173,12 +200,18 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
       });
       setFeedback({
         tone: "good",
-        text: `Synced ${res.totalIngested} real Garmin summary record(s) for ${res.startDate} through ${res.endDate}.`,
+        text: t(
+          `Synced ${res.totalIngested} real Garmin summary record(s) for ${res.startDate} through ${res.endDate}.`,
+          `ซิงก์ข้อมูล Garmin จริง ${res.totalIngested} รายการแล้ว (${res.startDate} ถึง ${res.endDate})`,
+        ),
       });
     } catch (err) {
       setFeedback({
         tone: "danger",
-        text: extractErrorMessage(err, "Failed to sync Garmin data."),
+        text: extractErrorMessage(
+          err,
+          t("Failed to sync Garmin data.", "ซิงก์ข้อมูล Garmin ไม่สำเร็จ"),
+        ),
       });
     } finally {
       setBusyAction(null);
@@ -194,13 +227,22 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
         tone: "info",
         text:
           res.mode === "oauth"
-            ? "Garmin registration revoked and server-side OAuth tokens deleted."
-            : "Garmin Personal API key and cached JWT deleted from server.",
+            ? t(
+                "Garmin registration revoked and server-side OAuth tokens deleted.",
+                "ยกเลิกการเชื่อมต่อและลบ OAuth token บนเซิร์ฟเวอร์เรียบร้อยแล้ว",
+              )
+            : t(
+                "Garmin Personal API key and cached JWT deleted from server.",
+                "ลบ Garmin Personal API Key และเซสชันออกจากเซิร์ฟเวอร์แล้ว",
+              ),
       });
     } catch (err) {
       setFeedback({
         tone: "danger",
-        text: extractErrorMessage(err, "Disconnect failed."),
+        text: extractErrorMessage(
+          err,
+          t("Disconnect failed.", "ยกเลิกการเชื่อมต่อไม่สำเร็จ"),
+        ),
       });
     } finally {
       setBusyAction(null);
@@ -209,33 +251,46 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
 
   const statusBadge = () => {
     if (!connection || connection.status === "disconnected") {
-      return <span className="pill">Not connected</span>;
+      return <span className="pill">{t("Not connected", "ยังไม่เชื่อมต่อ")}</span>;
     }
     if (connection.status === "connected") {
       return (
         <span className="pill pill-good">
           <CheckCircle2 size={14} />
-          Connected (
+          {t("Connected", "เชื่อมต่อแล้ว")} (
           {connection.mode === "oauth" ? "OAuth 2.0" : "Personal API"})
         </span>
       );
     }
     if (connection.status === "deregistered") {
-      return <span className="pill pill-warn">Deregistered</span>;
+      return (
+        <span className="pill pill-warn">
+          {t("Deregistered", "ยกเลิกการลงทะเบียน")}
+        </span>
+      );
     }
-    return <span className="pill pill-danger">Needs re-authorization</span>;
+    return (
+      <span className="pill pill-danger">
+        {t("Needs re-authorization", "ต้องยืนยันสิทธิ์ใหม่")}
+      </span>
+    );
   };
 
   return (
     <section className="card">
       <div className="section-header">
         <div>
-          <p className="section-kicker">Onboarding · Real Wearable Context</p>
-          <h2 className="section-title">Connect your Garmin</h2>
+          <p className="section-kicker">
+            {t("Onboarding · Real Wearable Context", "การเชื่อมต่อนาฬิกา · ข้อมูลสุขภาพจริง")}
+          </p>
+          <h2 className="section-title">
+            {t("Connect your Garmin", "เชื่อมต่อนาฬิกา Garmin ของคุณ")}
+          </h2>
           <p className="section-desc">
-            Connect your real Garmin Connect account to stream resting heart
-            rate, overnight HRV, SpO2, respiration, stress, Body Battery, and
-            sleep into personalized air-quality thresholds.
+            {t(
+              "Connect your real Garmin Connect account to stream resting heart rate, overnight HRV, SpO2, respiration, stress, Body Battery, and sleep into personalized air-quality thresholds.",
+              "เชื่อมต่อบัญชี Garmin Connect จริง เพื่อดึงค่าชีพจรขณะพัก, HRV, SpO2, อัตราการหายใจ, ความเครียด, Body Battery และการนอนมาปรับเกณฑ์แจ้งเตือนฝุ่นเฉพาะบุคคล",
+            )}
           </p>
         </div>
         <div className="btn-row">{statusBadge()}</div>
@@ -252,28 +307,30 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
             className="btn btn-secondary btn-sm"
             onClick={() => setFeedback(null)}
           >
-            Dismiss
+            {t("Dismiss", "ปิด")}
           </button>
         </div>
       )}
 
       {!isConnected ? (
         <div className="connect-grid">
-          {/* Option 1: Garmin Connect Personal API (works locally & immediately) */}
+          {/* Option 1: Garmin Connect Personal API */}
           <div className="connect-option">
             <div className="connect-option-head">
               <div>
                 <h3 className="connect-option-title">
-                  Garmin Personal API Key
+                  {t("Garmin Personal API Key", "Garmin Personal API Key (ส่วนบุคคล)")}
                 </h3>
                 <p className="connect-option-sub">
-                  Direct connection to{" "}
-                  <code>personal.connectapi.garmin.com</code>. Works locally
-                  right now with your own watch — no partner review or public
-                  webhook tunnel required.
+                  {t(
+                    "Direct connection to personal.connectapi.garmin.com. Works immediately with your own watch — no partner review required.",
+                    "เชื่อมต่อตรงกับ personal.connectapi.garmin.com ใช้งานกับนาฬิกาของคุณได้ทันทีโดยไม่ต้องรอตรวจสิทธิ์พาร์ตเนอร์",
+                  )}
                 </p>
               </div>
-              <span className="pill pill-good">Ready Locally</span>
+              <span className="pill pill-good">
+                {t("Ready Locally", "พร้อมใช้งาน")}
+              </span>
             </div>
 
             <form
@@ -289,7 +346,10 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
                 className="text-input mono"
                 value={apiKeyInput}
                 onChange={(e) => setApiKeyInput(e.target.value)}
-                placeholder="Paste Garmin Personal API Key"
+                placeholder={t(
+                  "Paste Garmin Personal API Key",
+                  "วาง Garmin Personal API Key ที่นี่",
+                )}
                 autoComplete="off"
                 spellCheck={false}
                 aria-label="Garmin Personal API Key"
@@ -301,8 +361,8 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
               >
                 <KeyRound size={15} />
                 {busyAction === "personal_key"
-                  ? "Verifying & syncing..."
-                  : "Connect & Sync"}
+                  ? t("Verifying & syncing...", "กำลังตรวจสอบและซิงก์...")
+                  : t("Connect & Sync", "เชื่อมต่อและซิงก์")}
               </button>
             </form>
 
@@ -316,15 +376,18 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
                 >
                   <KeyRound size={14} />
                   {busyAction === "personal_env"
-                    ? "Connecting via env key..."
-                    : "Connect using server GARMIN_PERSONAL_API_KEY"}
+                    ? t("Connecting via env key...", "กำลังเชื่อมต่อผ่านเซิร์ฟเวอร์...")
+                    : t(
+                        "Connect using server GARMIN_PERSONAL_API_KEY",
+                        "เชื่อมต่อด้วย GARMIN_PERSONAL_API_KEY บนเซิร์ฟเวอร์",
+                      )}
                 </button>
               </div>
             )}
 
             <ol className="step-list">
               <li>
-                Sign in to{" "}
+                {t("Sign in to", "เข้าสู่ระบบที่")}{" "}
                 <a
                   href="https://connect.garmin.com/modern/settings"
                   target="_blank"
@@ -335,12 +398,13 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
                 .
               </li>
               <li>
-                Open <strong>Personal API Key</strong> and select{" "}
-                <strong>Create Key</strong> (copy it once — Garmin does not show
-                it again).
+                {t(
+                  "Open Personal API Key and select Create Key (copy it once — Garmin does not show it again).",
+                  "เปิดเมนู Personal API Key แล้วเลือก Create Key (คัดลอกเก็บไว้ทันที)",
+                )}
               </li>
               <li>
-                Paste the key above, or set it server-side via{" "}
+                {t("Paste the key above, or set it server-side via", "วางคีย์ด้านบน หรือตั้งค่าฝั่งเซิร์ฟเวอร์ด้วย")}{" "}
                 <code>
                   npx convex env set GARMIN_PERSONAL_API_KEY &apos;...&apos;
                 </code>
@@ -354,11 +418,13 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
             <div className="connect-option-head">
               <div>
                 <h3 className="connect-option-title">
-                  Garmin OAuth 2.0 PKCE + Webhooks
+                  {t("Garmin OAuth 2.0 PKCE + Webhooks", "Garmin OAuth 2.0 PKCE + Webhooks")}
                 </h3>
                 <p className="connect-option-sub">
-                  Multi-user Garmin Connect Developer Program flow with Push &amp;
-                  Ping/Pull webhooks at <code>/api/garmin/webhooks</code>.
+                  {t(
+                    "Multi-user Garmin Connect Developer Program flow with Push & Ping/Pull webhooks at /api/garmin/webhooks.",
+                    "รองรับผู้ใช้หลายคนผ่าน Garmin Developer Program พร้อม Push/Ping Webhooks ที่ /api/garmin/webhooks",
+                  )}
                 </p>
               </div>
               <span
@@ -366,7 +432,9 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
                   config?.oauthConfigured ? "pill-good" : "pill-warn"
                 }`}
               >
-                {config?.oauthConfigured ? "Configured" : "Env Vars Needed"}
+                {config?.oauthConfigured
+                  ? t("Configured", "ตั้งค่าแล้ว")
+                  : t("Env Vars Needed", "ต้องตั้งค่า Env")}
               </span>
             </div>
 
@@ -378,17 +446,22 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
                 disabled={!config?.oauthConfigured || busyAction !== null}
               >
                 <Link2 size={15} />
-                Connect with Garmin (OAuth 2.0 PKCE)
+                {t(
+                  "Connect with Garmin (OAuth 2.0 PKCE)",
+                  "เชื่อมต่อ Garmin (OAuth 2.0 PKCE)",
+                )}
               </button>
             </div>
 
             {!config?.oauthConfigured && (
               <div className="config-note">
-                Set <code>GARMIN_CLIENT_ID</code> and{" "}
-                <code>GARMIN_CLIENT_SECRET</code> in Convex environment
-                variables and register{" "}
-                <code>{config?.oauthCallbackUrl ?? "/api/garmin/oauth/callback"}</code>{" "}
-                as your Garmin Developer Portal redirect URI.
+                {t("Set", "ตั้งค่า")} <code>GARMIN_CLIENT_ID</code> {t("and", "และ")}{" "}
+                <code>GARMIN_CLIENT_SECRET</code>{" "}
+                {t("in Convex environment variables and register", "ใน Convex แล้วลงทะเบียน")}{" "}
+                <code>
+                  {config?.oauthCallbackUrl ?? "/api/garmin/oauth/callback"}
+                </code>{" "}
+                {t("as your redirect URI.", "เป็น Redirect URI ใน Garmin Developer Portal")}
               </div>
             )}
           </div>
@@ -402,10 +475,13 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
               onClick={() => void handlePersonalSync()}
               disabled={busyAction !== null}
             >
-              <RefreshCw size={15} />
+              <RefreshCw
+                size={15}
+                className={busyAction === "personal_sync" ? "spin" : ""}
+              />
               {busyAction === "personal_sync"
-                ? "Syncing from Garmin..."
-                : "Sync Garmin Now"}
+                ? t("Syncing from Garmin...", "กำลังซิงก์จาก Garmin...")
+                : t("Sync Garmin Now", "ซิงก์ข้อมูล Garmin ตอนนี้")}
             </button>
           ) : (
             <button
@@ -415,7 +491,7 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
               disabled={!config?.oauthConfigured || busyAction !== null}
             >
               <Activity size={15} />
-              Reconnect / Update Permissions
+              {t("Reconnect / Update Permissions", "เชื่อมต่อใหม่ / อัปเดตสิทธิ์")}
             </button>
           )}
           <button
@@ -426,20 +502,25 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
           >
             <Unplug size={15} />
             {busyAction === "disconnect"
-              ? "Disconnecting..."
-              : "Disconnect Garmin"}
+              ? t("Disconnecting...", "กำลังยกเลิกการเชื่อมต่อ...")
+              : t("Disconnect Garmin", "ยกเลิกการเชื่อมต่อ Garmin")}
           </button>
         </div>
       )}
 
       {connection && (
-        <div className="connection-meta" style={{ marginTop: isConnected ? 0 : 16 }}>
+        <div
+          className="connection-meta"
+          style={{ marginTop: isConnected ? 0 : 16 }}
+        >
           <div>
             <div className="meta-label">Garmin User ID</div>
             <div className="meta-value mono">{connection.garminUserId}</div>
           </div>
           <div>
-            <div className="meta-label">Connection Method</div>
+            <div className="meta-label">
+              {t("Connection Method", "วิธีเชื่อมต่อ")}
+            </div>
             <div className="meta-value">
               {connection.deviceName ??
                 (connection.mode === "oauth"
@@ -448,17 +529,21 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
             </div>
           </div>
           <div>
-            <div className="meta-label">Last Data Sync</div>
+            <div className="meta-label">
+              {t("Last Data Sync", "ซิงก์ล่าสุด")}
+            </div>
             <div className="meta-value">{formatTime(connection.lastSyncAt)}</div>
           </div>
           <div>
-            <div className="meta-label">Credential Storage</div>
+            <div className="meta-label">
+              {t("Credential Storage", "การจัดเก็บสิทธิ์")}
+            </div>
             <div
               className="meta-value"
               style={{ display: "flex", alignItems: "center", gap: 5 }}
             >
               <ShieldCheck size={15} color="#0f766e" />
-              Server-side only
+              {t("Server-side only", "เก็บเฉพาะฝั่งเซิร์ฟเวอร์")}
             </div>
           </div>
         </div>

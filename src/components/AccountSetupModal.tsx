@@ -12,40 +12,50 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
+import { translateConditionId, useI18n } from "../lib/i18n";
+import { DoolaeLogoMark } from "./HugCoeurArtwork";
 
-const MEDICAL_CONDITIONS = [
-  { id: "asthma", label: "Asthma" },
-  { id: "allergic_rhinitis", label: "Allergic Rhinitis" },
-  { id: "sensitive_lungs", label: "Sensitive Airways" },
-  { id: "copd", label: "COPD / Chronic Bronchitis" },
-  { id: "cardiovascular", label: "Cardiovascular / BP" },
-  { id: "pregnancy", label: "Pregnancy" },
-  { id: "sinusitis", label: "Chronic Sinusitis" },
-  { id: "migraine", label: "Haze / Smoke Migraines" },
+const MEDICAL_CONDITION_IDS = [
+  "asthma",
+  "allergic_rhinitis",
+  "sensitive_lungs",
+  "copd",
+  "cardiovascular",
+  "pregnancy",
+  "sinusitis",
+  "migraine",
 ] as const;
 
 const ACTIVITIES = [
-  { id: "runner", label: "Runner" },
-  { id: "cyclist", label: "Cyclist" },
-  { id: "commuter", label: "Daily Commuter" },
-  { id: "indoor_focused", label: "Mostly Indoors" },
-  { id: "general", label: "General Active" },
+  { id: "runner", labelEn: "Runner", labelTh: "นักวิ่ง" },
+  { id: "cyclist", labelEn: "Cyclist", labelTh: "ปั่นจักรยาน" },
+  { id: "commuter", labelEn: "Daily Commuter", labelTh: "เดินทางทุกวัน" },
+  { id: "indoor_focused", labelEn: "Mostly Indoors", labelTh: "อยู่ในอาคารเป็นหลัก" },
+  { id: "general", labelEn: "General Active", labelTh: "กิจกรรมทั่วไป" },
 ] as const;
 
 const MASKS = [
-  { id: "n95", label: "N95" },
-  { id: "kf94", label: "KF94" },
-  { id: "surgical", label: "Surgical" },
-  { id: "none", label: "None" },
+  { id: "n95", labelEn: "N95", labelTh: "N95" },
+  { id: "kf94", labelEn: "KF94", labelTh: "KF94" },
+  { id: "surgical", labelEn: "Surgical", labelTh: "หน้ากากอนามัย" },
+  { id: "none", labelEn: "None", labelTh: "ไม่ใส่" },
 ] as const;
 
 const HOME_CITIES = [
-  { value: "chiang-mai", label: "Chiang Mai" },
-  { value: "thailand/chiangmai/city-hall", label: "Chiang Mai — City Hall" },
-  { value: "thailand/chiangmai/yupparaj-wittayalai-school", label: "Chiang Mai — Yupparaj" },
-  { value: "chiang-rai", label: "Chiang Rai" },
-  { value: "bangkok", label: "Bangkok" },
-  { value: "phuket", label: "Phuket" },
+  { value: "chiang-mai", labelEn: "Chiang Mai", labelTh: "เชียงใหม่" },
+  {
+    value: "thailand/chiangmai/city-hall",
+    labelEn: "Chiang Mai — City Hall",
+    labelTh: "เชียงใหม่ — ศูนย์ราชการ",
+  },
+  {
+    value: "thailand/chiangmai/yupparaj-wittayalai-school",
+    labelEn: "Chiang Mai — Yupparaj",
+    labelTh: "เชียงใหม่ — ร.ร.ยุพราชฯ",
+  },
+  { value: "chiang-rai", labelEn: "Chiang Rai", labelTh: "เชียงราย" },
+  { value: "bangkok", labelEn: "Bangkok", labelTh: "กรุงเทพฯ" },
+  { value: "phuket", labelEn: "Phuket", labelTh: "ภูเก็ต" },
 ] as const;
 
 export interface AccountProfileSnapshot {
@@ -62,7 +72,12 @@ export interface AccountProfileSnapshot {
   medicalNotes?: string;
   smokingStatus?: "never" | "former" | "current";
   emergencyContact?: string;
-  activityProfile: "runner" | "cyclist" | "commuter" | "indoor_focused" | "general";
+  activityProfile:
+    | "runner"
+    | "cyclist"
+    | "commuter"
+    | "indoor_focused"
+    | "general";
   fitnessGoals?: string;
   dailyRoutineContext?: string;
   aiCustomInstructions?: string;
@@ -90,6 +105,7 @@ export function AccountSetupModal({
   onClose,
   onSwitchAccount,
 }: Props) {
+  const { isThai, t } = useI18n();
   const upsertProfile = useMutation(api.profile.upsertProfile);
   const signInByEmail = useMutation(api.profile.signInByEmail);
   const refreshAirQuality = useAction(api.airQuality.refreshAirQuality);
@@ -105,13 +121,17 @@ export function AccountSetupModal({
     "" | "male" | "female" | "other" | "prefer_not_to_say"
   >("");
   const [preferredLocation, setPreferredLocation] = useState("chiang-mai");
-  const [preferredLanguage, setPreferredLanguage] = useState<"auto" | "en" | "th">("auto");
+  const [preferredLanguage, setPreferredLanguage] = useState<
+    "auto" | "en" | "th"
+  >("auto");
 
   // Step 2: Medical Record
   const [conditions, setConditions] = useState<string[]>([]);
   const [medications, setMedications] = useState("");
   const [allergies, setAllergies] = useState("");
-  const [smokingStatus, setSmokingStatus] = useState<"" | "never" | "former" | "current">("");
+  const [smokingStatus, setSmokingStatus] = useState<
+    "" | "never" | "former" | "current"
+  >("");
   const [medicalNotes, setMedicalNotes] = useState("");
   const [emergencyContact, setEmergencyContact] = useState("");
 
@@ -119,7 +139,9 @@ export function AccountSetupModal({
   const [activityProfile, setActivityProfile] = useState<
     "runner" | "cyclist" | "commuter" | "indoor_focused" | "general"
   >("runner");
-  const [preferredMask, setPreferredMask] = useState<"n95" | "kf94" | "surgical" | "none">("n95");
+  const [preferredMask, setPreferredMask] = useState<
+    "n95" | "kf94" | "surgical" | "none"
+  >("n95");
   const [hasAirPurifier, setHasAirPurifier] = useState(true);
   const [outdoorMinutesPerDay, setOutdoorMinutesPerDay] = useState(60);
   const [customAqiCeiling, setCustomAqiCeiling] = useState<number | null>(null);
@@ -172,11 +194,13 @@ export function AccountSetupModal({
     parsedAge === undefined ||
     (Number.isFinite(parsedAge) && parsedAge >= 1 && parsedAge <= 120);
 
-  // Compute live AI Precision Readiness score (0-100%)
   const filledSignals = [
     Boolean(displayName.trim()),
     parsedAge !== undefined && ageValid,
-    conditions.length > 0 || Boolean(medicalNotes.trim()) || Boolean(medications.trim()) || Boolean(allergies.trim()),
+    conditions.length > 0 ||
+      Boolean(medicalNotes.trim()) ||
+      Boolean(medications.trim()) ||
+      Boolean(allergies.trim()),
     Boolean(fitnessGoals.trim()) || Boolean(dailyRoutineContext.trim()),
     Boolean(aiCustomInstructions.trim()) || Boolean(smokingStatus),
   ].filter(Boolean).length;
@@ -184,12 +208,22 @@ export function AccountSetupModal({
 
   const handleSaveAccount = async () => {
     if (!displayName.trim()) {
-      setError("Please enter your name so doolae AI can personalize your guidance.");
+      setError(
+        t(
+          "Please enter your name so Doolae AI can personalize your guidance.",
+          "กรุณากรอกชื่อหรือชื่อเล่น เพื่อให้ Doolae AI ปรับคำแนะนำเฉพาะคุณ",
+        ),
+      );
       setStep(1);
       return;
     }
     if (!ageValid) {
-      setError("Please enter a valid age between 1 and 120.");
+      setError(
+        t(
+          "Please enter a valid age between 1 and 120.",
+          "กรุณากรอกอายุที่ถูกต้องระหว่าง 1 ถึง 120 ปี",
+        ),
+      );
       setStep(1);
       return;
     }
@@ -222,7 +256,6 @@ export function AccountSetupModal({
         onboardingCompleted: true,
       });
 
-      // Refresh live AQI for their chosen home city in the background if changed
       if (
         preferredLocation.trim() &&
         preferredLocation.trim() !== profile?.preferredLocation
@@ -236,7 +269,9 @@ export function AccountSetupModal({
       onClose();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to save your account.",
+        err instanceof Error
+          ? err.message
+          : t("Failed to save your account.", "บันทึกบัญชีไม่สำเร็จ"),
       );
     } finally {
       setBusy(false);
@@ -246,7 +281,12 @@ export function AccountSetupModal({
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!signInEmail.trim()) {
-      setError("Enter the email address you used when creating your account.");
+      setError(
+        t(
+          "Enter the email address you used when creating your account.",
+          "กรุณากรอกอีเมลที่ใช้ตอนสร้างบัญชี",
+        ),
+      );
       return;
     }
     setBusy(true);
@@ -255,14 +295,21 @@ export function AccountSetupModal({
       const res = await signInByEmail({ email: signInEmail.trim() });
       if (!res.found) {
         setError(
-          `No saved account found for "${signInEmail.trim()}". Switch to Create Account to set one up.`,
+          t(
+            `No saved account found for "${signInEmail.trim()}". Switch to Create Account to set one up.`,
+            `ไม่พบบัญชีสำหรับอีเมล "${signInEmail.trim()}" กรุณาสลับไปที่ สร้างบัญชี เพื่อตั้งค่าใหม่`,
+          ),
         );
         return;
       }
       onSwitchAccount(res.userId);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Sign-in failed.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : t("Sign-in failed.", "เข้าสู่ระบบไม่สำเร็จ"),
+      );
     } finally {
       setBusy(false);
     }
@@ -279,27 +326,39 @@ export function AccountSetupModal({
         {/* Top Modal Header */}
         <div className="modal-header">
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div className="brand-mark" style={{ width: 34, height: 34, fontSize: "0.95rem" }}>
-              d
-            </div>
+            <span style={{ color: "var(--teal)" }}>
+              <DoolaeLogoMark size={32} />
+            </span>
             <div>
-              <h2 id="account-modal-title" style={{ margin: 0, fontSize: "1.1rem" }}>
+              <h2
+                id="account-modal-title"
+                style={{ margin: 0, fontSize: "1.12rem" }}
+              >
                 {isEditing
-                  ? "Account, Medical Record & AI Context"
-                  : "Create Your doolae Health Account"}
+                  ? t(
+                      "Account, Medical Record & AI Context",
+                      "บัญชี ประวัติการแพทย์ และบริบท AI",
+                    )
+                  : t(
+                      "Create Your Doolae Health Account",
+                      "สร้างบัญชีสุขภาพ Doolae ดูแล",
+                    )}
               </h2>
-              <div className="muted" style={{ fontSize: "0.78rem" }}>
-                Share your age, medical record &amp; daily context so Gemini gives truly precise answers
+              <div className="da-muted" style={{ fontSize: "0.8rem" }}>
+                {t(
+                  "Share your age, medical record & daily context so Gemini gives truly precise answers",
+                  "ระบุอายุ ประวัติการแพทย์ และกิจวัตรประจำวัน เพื่อให้ Gemini AI ให้คำแนะนำที่แม่นยำเฉพาะคุณ",
+                )}
               </div>
             </div>
           </div>
           <button
             type="button"
-            className="btn btn-secondary btn-sm"
+            className="da-icon-circle"
             onClick={onClose}
-            aria-label="Close modal"
+            aria-label={t("Close modal", "ปิดหน้าต่าง")}
           >
-            <X size={14} />
+            <X size={16} />
           </button>
         </div>
 
@@ -314,7 +373,9 @@ export function AccountSetupModal({
             }}
           >
             <UserPlus size={13} />
-            {isEditing ? "Edit Profile & Medical Record" : "Create Account"}
+            {isEditing
+              ? t("Edit Profile & Medical Record", "แก้ไขโปรไฟล์และประวัติสุขภาพ")
+              : t("Create Account", "สร้างบัญชีใหม่")}
           </button>
           <button
             type="button"
@@ -325,16 +386,19 @@ export function AccountSetupModal({
             }}
           >
             <LogIn size={13} />
-            Sign In by Email
+            {t("Sign In by Email", "เข้าสู่ระบบด้วยอีเมล")}
           </button>
           <div style={{ marginLeft: "auto" }} className="pill pill-good">
             <Sparkles size={11} />
-            AI Precision: {precisionPct}%
+            {t("AI Precision:", "ความแม่นยำ AI:")} {precisionPct}%
           </div>
         </div>
 
         {error && (
-          <div className="alert-banner alert-danger" style={{ margin: "0 0 12px" }}>
+          <div
+            className="alert-banner alert-danger"
+            style={{ margin: "0 0 12px" }}
+          >
             {error}
           </div>
         )}
@@ -342,10 +406,15 @@ export function AccountSetupModal({
         {mode === "signin" ? (
           <form onSubmit={(e) => void handleSignIn(e)} className="modal-body">
             <div className="account-info-box">
-              Enter the email you saved when creating your doolae account to restore your medical record, Garmin connection, symptom journal, and Gemini AI chat history.
+              {t(
+                "Enter the email you saved when creating your Doolae account to restore your medical record, Garmin connection, symptom journal, and Gemini AI chat history.",
+                "กรอกอีเมลที่เคยบันทึกไว้ตอนสร้างบัญชี Doolae เพื่อเรียกคืนข้อมูลประวัติสุขภาพ การเชื่อมต่อ Garmin บันทึกอาการ และประวัติแชท AI",
+              )}
             </div>
             <label className="form-field">
-              <span className="profile-label">Account Email Address</span>
+              <span className="profile-label">
+                {t("Account Email Address", "อีเมลบัญชีของคุณ")}
+              </span>
               <input
                 type="email"
                 className="input"
@@ -361,11 +430,13 @@ export function AccountSetupModal({
                 className="btn btn-secondary"
                 onClick={onClose}
               >
-                Cancel
+                {t("Cancel", "ยกเลิก")}
               </button>
               <button type="submit" className="btn btn-primary" disabled={busy}>
                 <LogIn size={14} />
-                {busy ? "Loading Account..." : "Sign In & Load Profile"}
+                {busy
+                  ? t("Loading Account...", "กำลังโหลดบัญชี...")
+                  : t("Sign In & Load Profile", "เข้าสู่ระบบและโหลดโปรไฟล์")}
               </button>
             </div>
           </form>
@@ -378,16 +449,20 @@ export function AccountSetupModal({
                 className={`wizard-step ${step === 1 ? "wizard-step-active" : step > 1 ? "wizard-step-done" : ""}`}
                 onClick={() => setStep(1)}
               >
-                <span className="wizard-num">{step > 1 ? <Check size={12} /> : "1"}</span>
-                <span>Account &amp; Basics</span>
+                <span className="wizard-num">
+                  {step > 1 ? <Check size={12} /> : "1"}
+                </span>
+                <span>{t("Account & Basics", "ข้อมูลพื้นฐาน")}</span>
               </button>
               <button
                 type="button"
                 className={`wizard-step ${step === 2 ? "wizard-step-active" : step > 2 ? "wizard-step-done" : ""}`}
                 onClick={() => setStep(2)}
               >
-                <span className="wizard-num">{step > 2 ? <Check size={12} /> : "2"}</span>
-                <span>Medical Record</span>
+                <span className="wizard-num">
+                  {step > 2 ? <Check size={12} /> : "2"}
+                </span>
+                <span>{t("Medical Record", "ประวัติการแพทย์")}</span>
               </button>
               <button
                 type="button"
@@ -395,7 +470,7 @@ export function AccountSetupModal({
                 onClick={() => setStep(3)}
               >
                 <span className="wizard-num">3</span>
-                <span>AI Precision Context</span>
+                <span>{t("AI Precision Context", "บริบทเฉพาะบุคคล")}</span>
               </button>
             </div>
 
@@ -404,17 +479,21 @@ export function AccountSetupModal({
               <div className="form-stack">
                 <div className="form-grid-2">
                   <label className="form-field">
-                    <span className="profile-label">Your Name / Nickname *</span>
+                    <span className="profile-label">
+                      {t("Your Name / Nickname *", "ชื่อหรือชื่อเล่น *")}
+                    </span>
                     <input
                       type="text"
                       className="input"
-                      placeholder="e.g. Mint, Beam, Alex"
+                      placeholder={t("e.g. Mint, Beam, Alex", "เช่น มิ้นต์, บีม, อเล็กซ์")}
                       value={displayName}
                       onChange={(e) => setDisplayName(e.target.value)}
                     />
                   </label>
                   <label className="form-field">
-                    <span className="profile-label">Email (optional — for Sign In)</span>
+                    <span className="profile-label">
+                      {t("Email (optional — for Sign In)", "อีเมล (ไม่บังคับ — สำหรับเข้าสู่ระบบ)")}
+                    </span>
                     <input
                       type="email"
                       className="input"
@@ -427,30 +506,40 @@ export function AccountSetupModal({
 
                 <div className="form-grid-2">
                   <label className="form-field">
-                    <span className="profile-label">Age (years)</span>
+                    <span className="profile-label">
+                      {t("Age (years)", "อายุ (ปี)")}
+                    </span>
                     <input
                       type="number"
                       min={1}
                       max={120}
                       className="input"
-                      placeholder="e.g. 28"
+                      placeholder={t("e.g. 28", "เช่น 28")}
                       value={age}
                       onChange={(e) => setAge(e.target.value)}
                     />
                     {parsedAge !== undefined && parsedAge >= 65 && (
                       <span className="field-hint">
-                        Age 65+ automatically tightens PM2.5 cardiopulmonary alert thresholds.
+                        {t(
+                          "Age 65+ automatically tightens PM2.5 cardiopulmonary alert thresholds.",
+                          "อายุ 65 ปีขึ้นไป ระบบจะปรับเกณฑ์เตือนฝุ่น PM2.5 ให้เข้มงวดขึ้นโดยอัตโนมัติ",
+                        )}
                       </span>
                     )}
                     {parsedAge !== undefined && parsedAge > 0 && parsedAge <= 12 && (
                       <span className="field-hint">
-                        Developing airways — doolae will automatically tighten PM2.5 protection thresholds.
+                        {t(
+                          "Developing airways — Doolae will automatically tighten PM2.5 protection thresholds.",
+                          "ทางเดินหายใจเด็กยังพัฒนาไม่เต็มที่ — ระบบจะปรับเกณฑ์ป้องกันให้เข้มงวดขึ้น",
+                        )}
                       </span>
                     )}
                   </label>
 
                   <label className="form-field">
-                    <span className="profile-label">Biological Sex (optional)</span>
+                    <span className="profile-label">
+                      {t("Biological Sex (optional)", "เพศ (ไม่บังคับ)")}
+                    </span>
                     <select
                       className="input"
                       value={biologicalSex}
@@ -465,17 +554,21 @@ export function AccountSetupModal({
                         )
                       }
                     >
-                      <option value="">Prefer not to say</option>
-                      <option value="female">Female</option>
-                      <option value="male">Male</option>
-                      <option value="other">Other</option>
+                      <option value="">
+                        {t("Prefer not to say", "ไม่ระบุ")}
+                      </option>
+                      <option value="female">{t("Female", "หญิง")}</option>
+                      <option value="male">{t("Male", "ชาย")}</option>
+                      <option value="other">{t("Other", "อื่น ๆ")}</option>
                     </select>
                   </label>
                 </div>
 
                 <div className="form-grid-2">
                   <label className="form-field">
-                    <span className="profile-label">Primary City / Station</span>
+                    <span className="profile-label">
+                      {t("Primary City / Station", "เมือง / สถานีหลัก")}
+                    </span>
                     <select
                       className="input"
                       value={
@@ -487,18 +580,20 @@ export function AccountSetupModal({
                     >
                       {HOME_CITIES.map((c) => (
                         <option key={c.value} value={c.value}>
-                          {c.label}
+                          {isThai ? c.labelTh : c.labelEn}
                         </option>
                       ))}
                     </select>
                   </label>
 
                   <div className="form-field">
-                    <span className="profile-label">AI Coach Language</span>
+                    <span className="profile-label">
+                      {t("AI Coach Language", "ภาษาของโค้ช AI")}
+                    </span>
                     <div className="chip-wrap">
                       {(
                         [
-                          { id: "auto", label: "Auto EN/TH" },
+                          { id: "auto", label: t("Auto EN/TH", "อัตโนมัติ") },
                           { id: "en", label: "English" },
                           { id: "th", label: "ไทย" },
                         ] as const
@@ -523,20 +618,26 @@ export function AccountSetupModal({
               <div className="form-stack">
                 <div className="form-field">
                   <span className="profile-label">
-                    <HeartPulse size={12} style={{ marginRight: 4, verticalAlign: "-2px" }} />
-                    Medical Conditions &amp; Respiratory Sensitivities
+                    <HeartPulse
+                      size={12}
+                      style={{ marginRight: 4, verticalAlign: "-2px" }}
+                    />
+                    {t(
+                      "Medical Conditions & Respiratory Sensitivities",
+                      "โรคประจำตัวและความไวทางเดินหายใจ",
+                    )}
                   </span>
                   <div className="chip-wrap">
-                    {MEDICAL_CONDITIONS.map((cond) => {
-                      const active = conditions.includes(cond.id);
+                    {MEDICAL_CONDITION_IDS.map((cid) => {
+                      const active = conditions.includes(cid);
                       return (
                         <button
-                          key={cond.id}
+                          key={cid}
                           type="button"
                           className={`toggle-chip ${active ? "toggle-chip-active" : ""}`}
-                          onClick={() => toggleCondition(cond.id)}
+                          onClick={() => toggleCondition(cid)}
                         >
-                          {cond.label}
+                          {translateConditionId(cid, isThai)}
                         </button>
                       );
                     })}
@@ -545,22 +646,32 @@ export function AccountSetupModal({
 
                 <div className="form-grid-2">
                   <label className="form-field">
-                    <span className="profile-label">Current Medications / Inhalers</span>
+                    <span className="profile-label">
+                      {t("Current Medications / Inhalers", "ยาประจำ / ยาพ่น")}
+                    </span>
                     <input
                       type="text"
                       className="input"
-                      placeholder="e.g. Symbicort daily, Ventolin rescue inhaler, Cetirizine 10mg"
+                      placeholder={t(
+                        "e.g. Symbicort daily, Ventolin rescue inhaler",
+                        "เช่น ยาพ่น Ventolin, ยาแก้แพ้ Cetirizine",
+                      )}
                       value={medications}
                       onChange={(e) => setMedications(e.target.value)}
                     />
                   </label>
 
                   <label className="form-field">
-                    <span className="profile-label">Known Allergies &amp; Air Triggers</span>
+                    <span className="profile-label">
+                      {t("Known Allergies & Air Triggers", "อาการแพ้และสิ่งกระตุ้น")}
+                    </span>
                     <input
                       type="text"
                       className="input"
-                      placeholder="e.g. Biomass smoke, PM2.5 haze, dust mites, pollen"
+                      placeholder={t(
+                        "e.g. Biomass smoke, PM2.5 haze, dust mites",
+                        "เช่น ควันไฟป่า ฝุ่น PM2.5 ไรฝุ่น เกสรดอกไม้",
+                      )}
                       value={allergies}
                       onChange={(e) => setAllergies(e.target.value)}
                     />
@@ -569,13 +680,15 @@ export function AccountSetupModal({
 
                 <div className="form-grid-2">
                   <div className="form-field">
-                    <span className="profile-label">Smoking / Vaping History</span>
+                    <span className="profile-label">
+                      {t("Smoking / Vaping History", "ประวัติการสูบบุหรี่")}
+                    </span>
                     <div className="chip-wrap">
                       {(
                         [
-                          { id: "never", label: "Never" },
-                          { id: "former", label: "Former" },
-                          { id: "current", label: "Current" },
+                          { id: "never", labelEn: "Never", labelTh: "ไม่เคยสูบ" },
+                          { id: "former", labelEn: "Former", labelTh: "เคยสูบ" },
+                          { id: "current", labelEn: "Current", labelTh: "สูบอยู่" },
                         ] as const
                       ).map((s) => (
                         <button
@@ -584,18 +697,23 @@ export function AccountSetupModal({
                           className={`toggle-chip ${smokingStatus === s.id ? "toggle-chip-active" : ""}`}
                           onClick={() => setSmokingStatus(s.id)}
                         >
-                          {s.label}
+                          {isThai ? s.labelTh : s.labelEn}
                         </button>
                       ))}
                     </div>
                   </div>
 
                   <label className="form-field">
-                    <span className="profile-label">Emergency Contact (optional)</span>
+                    <span className="profile-label">
+                      {t("Emergency Contact (optional)", "ผู้ติดต่อฉุกเฉิน (ไม่บังคับ)")}
+                    </span>
                     <input
                       type="text"
                       className="input"
-                      placeholder="e.g. Mom / Dr. Somchai — 081-xxx-xxxx"
+                      placeholder={t(
+                        "e.g. Mom / Dr. Somchai — 081-xxx-xxxx",
+                        "เช่น คุณแม่ / นพ.สมชาย — 081-xxx-xxxx",
+                      )}
                       value={emergencyContact}
                       onChange={(e) => setEmergencyContact(e.target.value)}
                     />
@@ -603,11 +721,19 @@ export function AccountSetupModal({
                 </div>
 
                 <label className="form-field">
-                  <span className="profile-label">Medical Record Notes / Doctor&apos;s Guidance</span>
+                  <span className="profile-label">
+                    {t(
+                      "Medical Record Notes / Doctor's Guidance",
+                      "บันทึกประวัติสุขภาพ / คำแนะนำแพทย์",
+                    )}
+                  </span>
                   <textarea
                     className="input textarea"
                     rows={3}
-                    placeholder="e.g. Mild exercise-induced asthma during Chiang Mai burning season; doctor advised carrying Salbutamol when AQI > 75 and keeping peak HR under 165 on hazy days."
+                    placeholder={t(
+                      "e.g. Mild exercise-induced asthma during Chiang Mai burning season; carry Salbutamol when AQI > 75.",
+                      "เช่น หอบหืดเมื่อออกกำลังช่วงฤดูฝุ่นเชียงใหม่ แพทย์แนะนำพกยาพ่นเมื่อ AQI > 75",
+                    )}
                     value={medicalNotes}
                     onChange={(e) => setMedicalNotes(e.target.value)}
                   />
@@ -620,7 +746,9 @@ export function AccountSetupModal({
               <div className="form-stack">
                 <div className="form-grid-2">
                   <div className="form-field">
-                    <span className="profile-label">Activity Lifestyle</span>
+                    <span className="profile-label">
+                      {t("Activity Lifestyle", "ไลฟ์สไตล์กิจกรรม")}
+                    </span>
                     <div className="chip-wrap">
                       {ACTIVITIES.map((a) => (
                         <button
@@ -629,14 +757,16 @@ export function AccountSetupModal({
                           className={`toggle-chip ${activityProfile === a.id ? "toggle-chip-active" : ""}`}
                           onClick={() => setActivityProfile(a.id)}
                         >
-                          {a.label}
+                          {isThai ? a.labelTh : a.labelEn}
                         </button>
                       ))}
                     </div>
                   </div>
 
                   <div className="form-field">
-                    <span className="profile-label">Mask &amp; Home Air Purifier</span>
+                    <span className="profile-label">
+                      {t("Mask & Home Air Purifier", "หน้ากากและเครื่องฟอกอากาศ")}
+                    </span>
                     <div className="chip-wrap">
                       {MASKS.map((m) => (
                         <button
@@ -645,7 +775,7 @@ export function AccountSetupModal({
                           className={`toggle-chip ${preferredMask === m.id ? "toggle-chip-active" : ""}`}
                           onClick={() => setPreferredMask(m.id)}
                         >
-                          {m.label}
+                          {isThai ? m.labelTh : m.labelEn}
                         </button>
                       ))}
                       <button
@@ -653,7 +783,9 @@ export function AccountSetupModal({
                         className={`toggle-chip ${hasAirPurifier ? "toggle-chip-active" : ""}`}
                         onClick={() => setHasAirPurifier((v) => !v)}
                       >
-                        {hasAirPurifier ? "HEPA: Yes" : "HEPA: No"}
+                        {hasAirPurifier
+                          ? t("HEPA: Yes", "เครื่องฟอก HEPA: มี")
+                          : t("HEPA: No", "เครื่องฟอก HEPA: ไม่มี")}
                       </button>
                     </div>
                   </div>
@@ -662,7 +794,10 @@ export function AccountSetupModal({
                 <div className="form-grid-2">
                   <label className="form-field">
                     <span className="profile-label">
-                      Typical Outdoor Time: <strong>{outdoorMinutesPerDay} min/day</strong>
+                      {t("Typical Outdoor Time:", "เวลาอยู่กลางแจ้งปกติ:")}{" "}
+                      <strong>
+                        {outdoorMinutesPerDay} {t("min/day", "นาที/วัน")}
+                      </strong>
                     </span>
                     <input
                       type="range"
@@ -670,12 +805,17 @@ export function AccountSetupModal({
                       max={300}
                       step={15}
                       value={outdoorMinutesPerDay}
-                      onChange={(e) => setOutdoorMinutesPerDay(Number(e.target.value))}
+                      onChange={(e) =>
+                        setOutdoorMinutesPerDay(Number(e.target.value))
+                      }
+                      style={{ accentColor: "#0f766e" }}
                     />
                   </label>
 
                   <div className="form-field">
-                    <span className="profile-label">Custom Max AQI Ceiling</span>
+                    <span className="profile-label">
+                      {t("Custom Max AQI Ceiling", "เพดานแจ้งเตือน AQI สูงสุด")}
+                    </span>
                     <div className="chip-wrap">
                       {[null, 50, 75, 100].map((val) => (
                         <button
@@ -684,7 +824,7 @@ export function AccountSetupModal({
                           className={`toggle-chip ${customAqiCeiling === val ? "toggle-chip-active" : ""}`}
                           onClick={() => setCustomAqiCeiling(val)}
                         >
-                          {val === null ? "Auto" : `≤ ${val}`}
+                          {val === null ? t("Auto", "อัตโนมัติ") : `≤ ${val}`}
                         </button>
                       ))}
                     </div>
@@ -692,33 +832,48 @@ export function AccountSetupModal({
                 </div>
 
                 <label className="form-field">
-                  <span className="profile-label">Fitness Goals &amp; Usual Schedule</span>
+                  <span className="profile-label">
+                    {t("Fitness Goals & Usual Schedule", "เป้าหมายและตารางออกกำลังกาย")}
+                  </span>
                   <input
                     type="text"
                     className="input"
-                    placeholder="e.g. Training for 10K run at CMU Ang Kaew at 6:00 AM, gym 3x/week"
+                    placeholder={t(
+                      "e.g. Training for 10K run at CMU Ang Kaew at 6:00 AM",
+                      "เช่น ซ้อมวิ่ง 10 กม. ที่อ่างแก้ว มช. เวลา 6:00 น.",
+                    )}
                     value={fitnessGoals}
                     onChange={(e) => setFitnessGoals(e.target.value)}
                   />
                 </label>
 
                 <label className="form-field">
-                  <span className="profile-label">Daily Commute &amp; Environment Context</span>
+                  <span className="profile-label">
+                    {t("Daily Commute & Environment Context", "การเดินทางและสภาพแวดล้อม")}
+                  </span>
                   <input
                     type="text"
                     className="input"
-                    placeholder="e.g. 25-min motorbike commute on Suthep Rd, bedroom has Xiaomi HEPA purifier"
+                    placeholder={t(
+                      "e.g. 25-min motorbike commute on Suthep Rd, bedroom has HEPA purifier",
+                      "เช่น ขี่มอเตอร์ไซค์ถนนสุเทพ 25 นาที ห้องนอนมีเครื่องฟอกอากาศ",
+                    )}
                     value={dailyRoutineContext}
                     onChange={(e) => setDailyRoutineContext(e.target.value)}
                   />
                 </label>
 
                 <label className="form-field">
-                  <span className="profile-label">Custom Instructions for Gemini AI Coach</span>
+                  <span className="profile-label">
+                    {t("Custom Instructions for Gemini AI Coach", "คำสั่งเพิ่มเติมให้โค้ช AI")}
+                  </span>
                   <textarea
                     className="input textarea"
                     rows={2}
-                    placeholder="e.g. Give specific heart-rate zones, remind me to pack my rescue inhaler when AQI > 70, suggest indoor alternatives, keep answers concise."
+                    placeholder={t(
+                      "e.g. Give specific heart-rate zones, remind me to pack rescue inhaler when AQI > 70.",
+                      "เช่น แนะนำโซนหัวใจ เตือนให้พกยาพ่นเมื่อ AQI > 70 และสรุปกระชับอ่านง่าย",
+                    )}
                     value={aiCustomInstructions}
                     onChange={(e) => setAiCustomInstructions(e.target.value)}
                   />
@@ -726,19 +881,35 @@ export function AccountSetupModal({
 
                 {/* Live AI Context Preview */}
                 <div className="account-info-box">
-                  <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, marginBottom: 4 }}>
+                  <div
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 6,
+                      fontWeight: 700,
+                      marginBottom: 4,
+                    }}
+                  >
                     <ShieldCheck size={14} color="#0f766e" />
-                    How Gemini will personalize your answers:
+                    {t(
+                      "How Gemini will personalize your answers:",
+                      "วิธีที่ Gemini AI จะปรับคำตอบให้คุณ:",
+                    )}
                   </div>
                   <div style={{ fontSize: "0.78rem", lineHeight: 1.45 }}>
-                    {displayName.trim() ? `Addressing ${displayName.trim()}` : "Your name"}
-                    {parsedAge ? ` (${parsedAge}y)` : ""} ·{" "}
+                    {displayName.trim() || t("Your name", "ชื่อของคุณ")}
+                    {parsedAge ? ` (${parsedAge}${t("y", " ปี")})` : ""} ·{" "}
                     {conditions.length > 0
-                      ? `Conditions: ${conditions.map((c) => c.replace(/_/g, " ")).join(", ")}`
-                      : "Standard respiratory baseline"}
-                    {medications.trim() ? ` · Meds: ${medications.trim()}` : ""}
-                    {fitnessGoals.trim() ? ` · Goal: ${fitnessGoals.trim()}` : ""}
-                    {dailyRoutineContext.trim() ? ` · Routine: ${dailyRoutineContext.trim()}` : ""}
+                      ? conditions
+                          .map((c) => translateConditionId(c, isThai))
+                          .join(", ")
+                      : t("Standard respiratory baseline", "เกณฑ์สุขภาพมาตรฐาน")}
+                    {medications.trim()
+                      ? ` · ${t("Meds:", "ยา:")} ${medications.trim()}`
+                      : ""}
+                    {fitnessGoals.trim()
+                      ? ` · ${t("Goal:", "เป้าหมาย:")} ${fitnessGoals.trim()}`
+                      : ""}
                   </div>
                 </div>
               </div>
@@ -754,7 +925,7 @@ export function AccountSetupModal({
                     onClick={() => setStep((s) => (s === 3 ? 2 : 1))}
                   >
                     <ArrowLeft size={14} />
-                    Back
+                    {t("Back", "ย้อนกลับ")}
                   </button>
                 ) : (
                   <button
@@ -762,7 +933,9 @@ export function AccountSetupModal({
                     className="btn btn-secondary"
                     onClick={onClose}
                   >
-                    {isEditing ? "Cancel" : "Skip for now"}
+                    {isEditing
+                      ? t("Cancel", "ยกเลิก")
+                      : t("Skip for now", "ข้ามไปก่อน")}
                   </button>
                 )}
               </div>
@@ -776,25 +949,35 @@ export function AccountSetupModal({
                       onClick={() => void handleSaveAccount()}
                       disabled={busy || !displayName.trim()}
                     >
-                      Save Now
+                      {t("Save Now", "บันทึกเลย")}
                     </button>
                     <button
                       type="button"
                       className="btn btn-primary"
                       onClick={() => {
                         if (step === 1 && !displayName.trim()) {
-                          setError("Please enter your name to continue.");
+                          setError(
+                            t(
+                              "Please enter your name to continue.",
+                              "กรุณากรอกชื่อเพื่อดำเนินการต่อ",
+                            ),
+                          );
                           return;
                         }
                         if (step === 1 && !ageValid) {
-                          setError("Please enter a valid age between 1 and 120.");
+                          setError(
+                            t(
+                              "Please enter a valid age between 1 and 120.",
+                              "กรุณากรอกอายุระหว่าง 1 ถึง 120 ปี",
+                            ),
+                          );
                           return;
                         }
                         setError(null);
                         setStep((s) => (s === 1 ? 2 : 3));
                       }}
                     >
-                      Next
+                      {t("Next", "ถัดไป")}
                       <ArrowRight size={14} />
                     </button>
                   </>
@@ -807,10 +990,13 @@ export function AccountSetupModal({
                   >
                     <Sparkles size={14} />
                     {busy
-                      ? "Saving Account..."
+                      ? t("Saving Account...", "กำลังบันทึก...")
                       : isEditing
-                        ? "Save Profile & AI Context"
-                        : "Create Account & Personalize AI"}
+                        ? t("Save Profile & AI Context", "บันทึกโปรไฟล์และบริบท AI")
+                        : t(
+                            "Create Account & Personalize AI",
+                            "สร้างบัญชีและเริ่มใช้งาน AI",
+                          )}
                   </button>
                 )}
               </div>

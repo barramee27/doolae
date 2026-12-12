@@ -1,6 +1,9 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { ConvexProvider, ConvexReactClient } from "convex/react";
+import "@fontsource-variable/dm-sans";
+import "@fontsource-variable/noto-sans-thai";
+import { I18nProvider } from "./lib/i18n";
 import App from "./App";
 import "./index.css";
 
@@ -17,7 +20,9 @@ const convex = new ConvexReactClient(convexUrl);
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <ConvexProvider client={convex}>
-      <App />
+      <I18nProvider>
+        <App />
+      </I18nProvider>
     </ConvexProvider>
   </StrictMode>,
 );

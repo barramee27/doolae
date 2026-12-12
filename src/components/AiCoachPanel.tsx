@@ -12,6 +12,11 @@ import {
   Wrench,
 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
+import {
+  translateConditionId,
+  translateSensitivity,
+  useI18n,
+} from "../lib/i18n";
 
 interface Props {
   userId: string;
@@ -20,20 +25,36 @@ interface Props {
 
 const STARTER_PROMPTS = [
   {
-    label: "Can I run 8km in Chiang Mai today?",
-    text: "Based on my Garmin recovery and current Chiang Mai air quality, is it safe for me to run 8km outdoors today? What mask or timing should I use?",
+    labelEn: "Can I run 8km in Chiang Mai today?",
+    labelTh: "วันนี้วิ่ง 8 กม. ที่เชียงใหม่ได้ไหม?",
+    textEn:
+      "Based on my Garmin recovery and current Chiang Mai air quality, is it safe for me to run 8km outdoors today? What mask or timing should I use?",
+    textTh:
+      "จากค่าฟื้นตัว Garmin และค่าฝุ่นเชียงใหม่ตอนนี้ ฉันออกไปวิ่ง 8 กม. กลางแจ้งได้ไหม ควรใส่หน้ากากแบบไหนหรือวิ่งกี่โมงดี?",
   },
   {
-    label: "Compare Chiang Mai stations",
-    text: "Search and compare live air quality stations around Chiang Mai right now, and tell me which area has the cleanest air.",
+    labelEn: "Compare Chiang Mai stations",
+    labelTh: "เทียบค่าฝุ่นสถานีในเชียงใหม่",
+    textEn:
+      "Search and compare live air quality stations around Chiang Mai right now, and tell me which area has the cleanest air.",
+    textTh:
+      "ช่วยค้นหาและเปรียบเทียบสถานีตรวจวัดฝุ่นสดรอบเมืองเชียงใหม่ตอนนี้ และบอกว่าโซนไหนอากาศสะอาดที่สุด",
   },
   {
-    label: "วันนี้ค่าฝุ่นเชียงใหม่วิ่งได้ไหม?",
-    text: "วันนี้ค่าฝุ่น PM2.5 ที่เชียงใหม่และค่าสุขภาพ Garmin ของฉันเป็นยังไงบ้าง ออกไปวิ่งกลางแจ้งได้ไหม?",
+    labelEn: "Plan my family's outdoor safety",
+    labelTh: "วางแผนดูแลผู้สูงอายุและครอบครัววันนี้",
+    textEn:
+      "Give me a clear outdoor safety plan for today based on live Chiang Mai PM2.5, including indoor HEPA guidance and mask recommendations.",
+    textTh:
+      "ช่วยวางแผนป้องกันฝุ่น PM2.5 วันนี้สำหรับครอบครัว รวมถึงคำแนะนำเครื่องฟอกอากาศ HEPA และหน้ากากที่เหมาะสม",
   },
   {
-    label: "Log asthma + dry throat",
-    text: "Please note in my health profile that I have mild asthma, and log a mild dry throat symptom right now. How does that change my air-quality plan?",
+    labelEn: "Log asthma + dry throat",
+    labelTh: "บันทึกหอบหืด + อาการคอแห้ง",
+    textEn:
+      "Please note in my health profile that I have mild asthma, and log a mild dry throat symptom right now. How does that change my air-quality plan?",
+    textTh:
+      "ช่วยอัปเดตโปรไฟล์สุขภาพว่าฉันมีหอบหืดเล็กน้อย และบันทึกอาการคอแห้งเล็กน้อยตอนนี้ แล้วบอกด้วยว่าแผนป้องกันฝุ่นของฉันควรปรับอย่างไร",
   },
 ];
 
@@ -67,7 +88,7 @@ function renderFormattedText(text: string) {
             fontSize: "0.94rem",
             marginTop: 8,
             marginBottom: 4,
-            color: "var(--text)",
+            color: "var(--navy)",
           }}
         >
           {renderInlineMarkdown(heading)}
@@ -92,6 +113,7 @@ function renderFormattedText(text: string) {
 }
 
 export function AiCoachPanel({ userId, onOpenAccountSetup }: Props) {
+  const { isThai, t, formatTime } = useI18n();
   const agentState = useQuery(api.aiAgent.getAgentState, { userId });
   const aqiData = useQuery(api.airQuality.getPersonalizedAdvisory, { userId });
   const profileData = useQuery(api.profile.getProfileAndSymptoms, { userId });
@@ -121,7 +143,9 @@ export function AiCoachPanel({ userId, onOpenAccountSetup }: Props) {
       await sendMessage({ userId, text });
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Failed to send message.",
+        err instanceof Error
+          ? err.message
+          : t("Failed to send message.", "ส่งข้อความไม่สำเร็จ"),
       );
     } finally {
       setSending(false);
@@ -143,11 +167,17 @@ export function AiCoachPanel({ userId, onOpenAccountSetup }: Props) {
         <div className="section-header" style={{ marginBottom: 12 }}>
           <div>
             <p className="section-kicker">
-              Tool-Calling AI Agent · Bilingual EN / ไทย
+              {t(
+                "Tool-Calling AI Agent · Bilingual EN / ไทย",
+                "ผู้ช่วย AI เรียกเครื่องมืออัตโนมัติ · ภาษาไทย / อังกฤษ",
+              )}
             </p>
-            <h2 className="section-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <h2
+              className="section-title"
+              style={{ display: "flex", alignItems: "center", gap: 8 }}
+            >
               <Bot size={20} color="#0f766e" />
-              doolae AI Coach
+              {t("Doolae AI Coach", "โค้ช AI ดูแล (Doolae)")}
             </h2>
           </div>
 
@@ -158,17 +188,17 @@ export function AiCoachPanel({ userId, onOpenAccountSetup }: Props) {
               <Sparkles size={12} />
               {agentState?.geminiConfigured
                 ? agentState.model
-                : "GEMINI_API_KEY unset"}
+                : t("GEMINI_API_KEY unset", "ยังไม่ตั้งค่า GEMINI_API_KEY")}
             </span>
             {messages.length > 0 && (
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
                 onClick={() => void handleClear()}
-                title="Clear conversation"
+                title={t("Clear conversation", "ล้างประวัติแชท")}
               >
                 <Trash2 size={13} />
-                Clear
+                {t("Clear", "ล้างแชท")}
               </button>
             )}
           </div>
@@ -178,13 +208,13 @@ export function AiCoachPanel({ userId, onOpenAccountSetup }: Props) {
         <div className="prompt-chips">
           {STARTER_PROMPTS.map((p) => (
             <button
-              key={p.label}
+              key={p.labelEn}
               type="button"
               className="prompt-chip"
               disabled={sending || hasPending}
-              onClick={() => void handleSend(p.text)}
+              onClick={() => void handleSend(isThai ? p.textTh : p.textEn)}
             >
-              {p.label}
+              {isThai ? p.labelTh : p.labelEn}
             </button>
           ))}
         </div>
@@ -193,14 +223,24 @@ export function AiCoachPanel({ userId, onOpenAccountSetup }: Props) {
         <div className="chat-thread">
           {messages.length === 0 ? (
             <div className="empty-state" style={{ margin: "auto 0" }}>
-              <Bot size={28} color="#0f766e" style={{ marginBottom: 8 }} />
-              <div style={{ fontWeight: 700, color: "var(--text)", marginBottom: 4 }}>
-                Ask doolae anything about today&apos;s air &amp; your body
+              <Bot size={28} color="#0f766e" style={{ margin: "0 auto 8px" }} />
+              <div
+                style={{
+                  fontWeight: 700,
+                  color: "var(--navy)",
+                  marginBottom: 4,
+                }}
+              >
+                {t(
+                  "Ask Doolae anything about today's air & your body",
+                  "ถามโค้ช AI ดูแลได้ทุกเรื่องเกี่ยวกับฝุ่นวันนี้และสุขภาพของคุณ",
+                )}
               </div>
               <div style={{ maxWidth: 460, margin: "0 auto", fontSize: 13 }}>
-                I can read your live Garmin HRV/RHR/SpO2, check &amp; compare
-                real AQICN stations across Chiang Mai or Thailand, update your
-                health profile, and log symptoms — in English or ภาษาไทย.
+                {t(
+                  "I can read your live Garmin HRV/RHR/SpO2, check & compare real AQICN stations across Chiang Mai or Thailand, update your health profile, and log symptoms — in English or Thai.",
+                  "ฉันช่วยอ่านค่า Garmin HRV/RHR/SpO2 สด เทียบสถานีฝุ่น AQICN ทั่วเชียงใหม่และไทย อัปเดตโปรไฟล์สุขภาพ และบันทึกอาการของคุณได้ทันทีทั้งภาษาไทยและอังกฤษ",
+                )}
               </div>
             </div>
           ) : (
@@ -234,7 +274,10 @@ export function AiCoachPanel({ userId, onOpenAccountSetup }: Props) {
                     <div className="chat-pending">
                       <Loader2 size={15} className="spin" />
                       <span>
-                        Analyzing Garmin metrics, live AQICN data &amp; tools...
+                        {t(
+                          "Analyzing Garmin metrics, live AQICN data & tools...",
+                          "กำลังวิเคราะห์ค่า Garmin ข้อมูลฝุ่น AQICN สด และเครื่องมือ...",
+                        )}
                       </span>
                     </div>
                   ) : (
@@ -246,15 +289,10 @@ export function AiCoachPanel({ userId, onOpenAccountSetup }: Props) {
                   <div className="chat-meta">
                     <span>
                       {msg.role === "user"
-                        ? "You"
-                        : `doolae${msg.model ? ` · ${msg.model}` : ""}`}
+                        ? t("You", "คุณ")
+                        : `Doolae${msg.model ? ` · ${msg.model}` : ""}`}
                     </span>
-                    <span>
-                      {new Date(msg.createdAt).toLocaleTimeString([], {
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </span>
+                    <span>{formatTime(msg.createdAt)}</span>
                   </div>
                 </div>
               </div>
@@ -282,7 +320,10 @@ export function AiCoachPanel({ userId, onOpenAccountSetup }: Props) {
             className="text-input"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask in English or ภาษาไทย (e.g. 'Compare Chiang Mai stations' or 'วันนี้วิ่งได้ไหม')..."
+            placeholder={t(
+              "Ask in English or Thai (e.g. 'Compare Chiang Mai stations')...",
+              "พิมพ์ถามเป็นภาษาไทยหรืออังกฤษ (เช่น 'วันนี้วิ่งที่อ่างแก้วได้ไหม')...",
+            )}
             disabled={sending || hasPending}
           />
           <button
@@ -291,49 +332,61 @@ export function AiCoachPanel({ userId, onOpenAccountSetup }: Props) {
             disabled={!input.trim() || sending || hasPending}
           >
             <Send size={15} />
-            Send
+            {t("Send", "ส่ง")}
           </button>
         </form>
       </article>
 
       {/* Live Context Sidebar */}
       <aside className="card coach-sidebar">
-        <p className="section-kicker">Grounded Agent Context</p>
+        <p className="section-kicker">
+          {t("Grounded Agent Context", "ข้อมูลสดที่ AI ใช้ประกอบการตอบ")}
+        </p>
         <h3 className="section-title" style={{ fontSize: 16, marginBottom: 12 }}>
-          What Gemini Sees Live
+          {t("What Gemini Sees Live", "บริบทเรียลไทม์ของ Gemini")}
         </h3>
 
         <div className="stack" style={{ gap: 12 }}>
           <div className="sidebar-block">
-            <div className="meta-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-              <MapPin size={12} /> Active Station
+            <div
+              className="meta-label"
+              style={{ display: "flex", alignItems: "center", gap: 5 }}
+            >
+              <MapPin size={12} /> {t("Active Station", "สถานีที่ใช้งาน")}
             </div>
             <div className="meta-value">
               {reading
                 ? `${reading.stationName} · AQI ${reading.aqi}`
-                : "No station loaded yet"}
+                : t("No station loaded yet", "ยังไม่ได้โหลดสถานี")}
             </div>
             {reading?.pm25 !== undefined && (
               <div className="sidebar-sub">
-                PM2.5: {reading.pm25} · Temp: {reading.temperatureC ?? "—"}°C ·
-                Humidity: {reading.humidityPct ?? "—"}%
+                PM2.5: {reading.pm25} · {t("Temp", "อุณหภูมิ")}:{" "}
+                {reading.temperatureC ?? "—"}°C · {t("Humidity", "ความชื้น")}:{" "}
+                {reading.humidityPct ?? "—"}%
               </div>
             )}
           </div>
 
           <div className="sidebar-block">
-            <div className="meta-label" style={{ display: "flex", alignItems: "center", gap: 5 }}>
-              <Activity size={12} /> Garmin &amp; Sensitivity
+            <div
+              className="meta-label"
+              style={{ display: "flex", alignItems: "center", gap: 5 }}
+            >
+              <Activity size={12} /> {t("Garmin & Sensitivity", "Garmin และความไว")}
             </div>
             <div className="meta-value">
               {userContext
-                ? `${userContext.cardiopulmonarySensitivity.toUpperCase()} (Limit AQI ${userContext.recommendedAqiAlertThreshold})`
-                : "Loading..."}
+                ? `${translateSensitivity(userContext.cardiopulmonarySensitivity, isThai)} (${t("Limit", "เกณฑ์")} AQI ${userContext.recommendedAqiAlertThreshold})`
+                : t("Loading...", "กำลังโหลด...")}
             </div>
             <div className="sidebar-sub">
               {userContext?.connected
                 ? `RHR ${userContext.restingHrBpm ?? "—"} bpm · HRV ${userContext.hrvLastNightMs ?? "—"} ms · SpO2 ${userContext.spo2AvgPct ?? "—"}%`
-                : "Connect Garmin (Personal API or OAuth 2.0) to add live biometrics."}
+                : t(
+                    "Connect Garmin (Personal API or OAuth 2.0) to add live biometrics.",
+                    "เชื่อมต่อ Garmin เพื่อเพิ่มค่าชีพจร HRV และ SpO2 สดให้ AI",
+                  )}
             </div>
           </div>
 
@@ -348,73 +401,87 @@ export function AiCoachPanel({ userId, onOpenAccountSetup }: Props) {
               }}
             >
               <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
-                <UserCheck size={12} /> Account &amp; Medical Record
+                <UserCheck size={12} />{" "}
+                {t("Account & Medical Record", "บัญชีและข้อมูลการแพทย์")}
               </span>
               {onOpenAccountSetup && (
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  style={{ padding: "2px 8px", fontSize: 11 }}
+                  style={{ padding: "3px 9px", fontSize: 11, minHeight: 32 }}
                   onClick={onOpenAccountSetup}
                 >
-                  Edit
+                  {t("Edit", "แก้ไข")}
                 </button>
               )}
             </div>
             <div className="meta-value">
               {profile?.displayName
-                ? `${profile.displayName}${profile.age ? ` · ${profile.age}y` : ""}`
-                : "Guest (No account yet)"}
+                ? `${profile.displayName}${profile.age ? ` · ${profile.age}${t("y", " ปี")}` : ""}`
+                : t("Guest (No account yet)", "ผู้เยี่ยมชม (ยังไม่สร้างบัญชี)")}
             </div>
             <div className="sidebar-sub">
-              Conditions:{" "}
+              {t("Conditions:", "โรค/ความเสี่ยง:")}{" "}
               {profile && profile.conditions.length > 0
-                ? profile.conditions.map((c) => c.replace(/_/g, " ")).join(", ")
-                : "None set"}{" "}
-              · Mask: {profile?.preferredMask?.toUpperCase() ?? "N95"} · HEPA:{" "}
-              {profile?.hasAirPurifier ? "Yes" : "No"}
+                ? profile.conditions
+                    .map((c) => translateConditionId(c, isThai))
+                    .join(", ")
+                : t("None set", "ยังไม่ได้ระบุ")}{" "}
+              · {t("Mask:", "หน้ากาก:")}{" "}
+              {profile?.preferredMask?.toUpperCase() ?? "N95"} · HEPA:{" "}
+              {profile?.hasAirPurifier ? t("Yes", "มี") : t("No", "ไม่มี")}
             </div>
             {profile?.medications && (
               <div className="sidebar-sub" style={{ marginTop: 4 }}>
-                <strong>Meds:</strong> {profile.medications}
+                <strong>{t("Meds:", "ยาประจำ:")}</strong> {profile.medications}
               </div>
             )}
             {profile?.allergies && (
               <div className="sidebar-sub" style={{ marginTop: 2 }}>
-                <strong>Allergies:</strong> {profile.allergies}
+                <strong>{t("Allergies:", "อาการแพ้:")}</strong>{" "}
+                {profile.allergies}
               </div>
             )}
             {profile?.fitnessGoals && (
               <div className="sidebar-sub" style={{ marginTop: 2 }}>
-                <strong>Goals:</strong> {profile.fitnessGoals}
+                <strong>{t("Goals:", "เป้าหมาย:")}</strong>{" "}
+                {profile.fitnessGoals}
               </div>
             )}
             {profile?.dailyRoutineContext && (
               <div className="sidebar-sub" style={{ marginTop: 2 }}>
-                <strong>Routine:</strong> {profile.dailyRoutineContext}
+                <strong>{t("Routine:", "กิจวัตร:")}</strong>{" "}
+                {profile.dailyRoutineContext}
               </div>
             )}
             {profile?.aiCustomInstructions && (
               <div className="sidebar-sub" style={{ marginTop: 2 }}>
-                <strong>AI Rules:</strong> {profile.aiCustomInstructions}
+                <strong>{t("AI Rules:", "คำสั่ง AI:")}</strong>{" "}
+                {profile.aiCustomInstructions}
               </div>
             )}
           </div>
 
           <div className="sidebar-block">
-            <div className="meta-label">Enabled Agent Tools</div>
+            <div className="meta-label">
+              {t("Enabled Agent Tools", "เครื่องมือที่ AI เรียกใช้ได้")}
+            </div>
             <ul className="reason-list" style={{ marginTop: 6, fontSize: 12.5 }}>
               <li>
-                <code>fetch_city_air_quality</code> — pull any city/station live
+                <code>fetch_city_air_quality</code> —{" "}
+                {t("pull any city/station live", "ดึงค่าฝุ่นเมือง/สถานีสด")}
               </li>
               <li>
-                <code>search_local_stations</code> — compare local monitors
+                <code>search_local_stations</code> —{" "}
+                {t("compare local monitors", "เทียบสถานีใกล้เคียง")}
               </li>
               <li>
-                <code>update_health_profile</code> — save conditions &amp; gear
+                <code>update_health_profile</code> —{" "}
+                {t("save conditions & gear", "บันทึกโรคและอุปกรณ์ป้องกัน")}
               </li>
               <li>
-                <code>log_symptom_checkin</code> — log symptoms + vitals
+                <code>log_symptom_checkin</code> —{" "}
+                {t("log symptoms + vitals", "บันทึกอาการพร้อมค่าชีพจร")}
               </li>
             </ul>
           </div>
