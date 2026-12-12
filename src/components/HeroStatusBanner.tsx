@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Bot,
   CheckCircle2,
+  Glasses,
   MapPin,
   ShieldAlert,
   Sparkles,
@@ -49,12 +50,14 @@ interface Props {
     | undefined;
   onOpenCoach: () => void;
   onOpenGarmin: () => void;
+  onOpenVrWalk?: () => void;
 }
 
 export function HeroStatusBanner({
   aqiData,
   onOpenCoach,
   onOpenGarmin,
+  onOpenVrWalk,
 }: Props) {
   const reading = aqiData?.reading;
   const advisory = aqiData?.advisory;
@@ -130,6 +133,18 @@ export function HeroStatusBanner({
               <Bot size={15} />
               Ask doolae AI Coach
             </button>
+            {onOpenVrWalk && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onOpenVrWalk}
+              >
+                <Glasses size={15} />
+                {advisory?.exceedsPersonalThreshold
+                  ? "Take Smoke-Free VR Walk"
+                  : "Chiang Mai VR Walk"}
+              </button>
+            )}
             {userContext && !userContext.connected && (
               <button
                 type="button"
