@@ -277,6 +277,7 @@ export default function App() {
         open={accountModalOpen}
         userId={userId}
         profile={profile}
+        hasEmailPassword={Boolean(profileData?.hasEmailPassword)}
         isEditing={hasAccount}
         onClose={handleCloseAccountModal}
         onSwitchAccount={handleSwitchAccount}

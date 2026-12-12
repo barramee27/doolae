@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Bot,
   CheckCircle2,
+  Clock,
   MapPin,
   ShieldAlert,
   Sparkles,
@@ -12,6 +13,7 @@ import {
 interface Props {
   aqiData:
     | {
+        aqicnConfigured?: boolean;
         reading: {
           aqi: number;
           pm25?: number;
@@ -60,13 +62,29 @@ export function HeroStatusBanner({
   const advisory = aqiData?.advisory;
   const exposure = aqiData?.exposure;
   const userContext = aqiData?.userContext;
+  const isLoading = aqiData === undefined;
+  const isUnconfigured = aqiData !== undefined && aqiData.aqicnConfigured === false;
 
-  const tone =
-    advisory?.alertLevel === "warning"
+  const tone: "danger" | "warn" | "good" | "info" = !advisory
+    ? "info"
+    : advisory.alertLevel === "warning"
       ? "danger"
-      : advisory?.alertLevel === "caution"
+      : advisory.alertLevel === "caution"
         ? "warn"
         : "good";
+
+  const statusLabel =
+    tone === "danger"
+      ? "Protect Airways"
+      : tone === "warn"
+        ? "Moderate Caution"
+        : tone === "good"
+          ? "Good to Go"
+          : isLoading
+            ? "Loading AQI"
+            : isUnconfigured
+              ? "AQI Unconfigured"
+              : "No AQI Data";
 
   return (
     <section className={`hero-card hero-${tone}`}>
@@ -78,14 +96,12 @@ export function HeroStatusBanner({
                 <ShieldAlert size={13} />
               ) : tone === "warn" ? (
                 <AlertTriangle size={13} />
-              ) : (
+              ) : tone === "good" ? (
                 <CheckCircle2 size={13} />
+              ) : (
+                <Clock size={13} />
               )}
-              {tone === "danger"
-                ? "Protect Airways"
-                : tone === "warn"
-                  ? "Moderate Caution"
-                  : "Good to Go"}
+              {statusLabel}
             </span>
             {reading && (
               <span className="pill">
@@ -113,12 +129,20 @@ export function HeroStatusBanner({
           <h2 className="hero-headline">
             {advisory
               ? advisory.headline
-              : "Loading your live Chiang Mai air quality & Garmin readiness..."}
+              : isLoading
+                ? "Loading your live Chiang Mai air quality & Garmin readiness..."
+                : isUnconfigured
+                  ? "Live air-quality data is not configured yet"
+                  : "Live air-quality data is not available yet"}
           </h2>
 
           <p className="hero-sub">
             {advisory?.guidance[0] ??
-              "Connecting live AQICN stations with your wearable recovery baseline."}
+              (isLoading
+                ? "Connecting live AQICN stations with your wearable recovery baseline."
+                : isUnconfigured
+                  ? "Configure AQICN_TOKEN in Convex environment variables to load live AQI safety guidance."
+                  : "Load a station below or use GPS to check live air quality before heading outdoors.")}
           </p>
 
           <div className="btn-row" style={{ marginTop: 14 }}>
@@ -145,12 +169,12 @@ export function HeroStatusBanner({
 
         <div className="hero-right">
           <div
-            className={`hero-aqi-orb aqi-${advisory?.aqiSeverity ?? "good"}`}
+            className={`hero-aqi-orb aqi-${advisory?.aqiSeverity ?? "unknown"}`}
           >
             <div className="hero-aqi-num">{reading ? reading.aqi : "—"}</div>
             <div className="hero-aqi-label">US AQI</div>
             <div className="hero-aqi-level">
-              {advisory?.aqiLevel ?? "Fetching"}
+              {advisory?.aqiLevel ?? (isLoading ? "Fetching" : "Unavailable")}
             </div>
           </div>
 
