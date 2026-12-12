@@ -275,10 +275,34 @@ export default defineSchema({
         url: v.string(),
       }),
     ),
+    source: v.optional(v.union(v.literal("user"), v.literal("cron"))),
     fetchedAt: v.number(),
   })
     .index("by_user_fetched", ["userId", "fetchedAt"])
     .index("by_fetched", ["fetchedAt"]),
+
+  aqiRefreshTargets: defineTable({
+    userId: v.string(),
+    location: v.string(),
+    lastUserActivityAt: v.number(),
+    lastFetchedAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_last_activity", ["lastUserActivityAt"]),
+
+  // Server-side only: Salted PBKDF2-SHA256 password hashes for email sign-in. Never returned by any public query.
+  accountCredentials: defineTable({
+    userId: v.string(),
+    email: v.string(),
+    passwordHash: v.string(),
+    passwordSalt: v.string(),
+    iterations: v.number(),
+    failedAttempts: v.number(),
+    lockedUntil: v.optional(v.number()),
+    updatedAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_email", ["email"]),
 
   userProfiles: defineTable({
     userId: v.string(),

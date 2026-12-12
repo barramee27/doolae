@@ -798,107 +798,6 @@ export function computeUserContext(params: {
   profile?: HealthProfileContextInput | null;
   recentSymptoms?: RecentSymptomInput[];
 }): UserContextSummary {
-  if (!params.connected) {
-    return {
-      connected: false,
-      mode: params.mode,
-      lastUpdatedAt: params.lastUpdatedAt,
-      restingHrBpm: null,
-      restingHrBaselineBpm: null,
-      hrvLastNightMs: null,
-      hrv7DayAvgMs: null,
-      hrvTrend: "insufficient_data",
-      hrvDeltaPct: null,
-      spo2LatestPct: null,
-      spo2AvgPct: null,
-      spo2MinPct: null,
-      respirationAvgBpm: null,
-      respirationSleepAvgBpm: null,
-      stressAvg: null,
-      stressQualifier: null,
-      bodyBatteryLatest: null,
-      sleepDurationHours: null,
-      sleepScore: null,
-      sleepQualifier: null,
-      cardiopulmonarySensitivity: "standard",
-      recommendedAqiAlertThreshold: 100,
-      sensitivityReasons: [
-        "Garmin is not actively connected — using standard AQI threshold (100) until connected.",
-      ],
-      summaryText:
-        "Connect your real Garmin account to personalize air-quality alert thresholds using resting HR, HRV, SpO2, respiration, and stress.",
-    };
-  }
-
-  const latestDaily = params.dailies[0];
-  const latestHrv = params.hrvs[0];
-  const latestStress = params.stresses[0];
-  const latestPulseOx = params.pulseOxes[0];
-  const latestResp = params.respirations[0];
-  const latestSleep = params.sleeps[0];
-
-  const rhrValues = params.dailies
-    .map((d) => d.restingHeartRateBpm)
-    .filter((v): v is number => v !== undefined);
-  const restingHrBpm = latestDaily?.restingHeartRateBpm ?? null;
-  const restingHrBaselineBpm =
-    rhrValues.length >= 2
-      ? round1(
-          rhrValues.slice(1).reduce((a, b) => a + b, 0) /
-            (rhrValues.length - 1),
-        )
-      : restingHrBpm;
-
-  const hrvValues = params.hrvs
-    .map((h) => h.lastNightAvgMs)
-    .filter((v): v is number => v !== undefined);
-  const hrvLastNightMs = latestHrv?.lastNightAvgMs ?? null;
-  const hrv7DayAvgMs =
-    hrvValues.length > 0
-      ? round1(hrvValues.reduce((a, b) => a + b, 0) / hrvValues.length)
-      : null;
-
-  let hrvTrend: UserContextSummary["hrvTrend"] = "insufficient_data";
-  let hrvDeltaPct: number | null = null;
-  if (hrvLastNightMs !== null && hrvValues.length >= 2) {
-    const prior = hrvValues.slice(1);
-    const priorAvg = prior.reduce((a, b) => a + b, 0) / prior.length;
-    if (priorAvg > 0) {
-      hrvDeltaPct = round1(((hrvLastNightMs - priorAvg) / priorAvg) * 100);
-      if (hrvDeltaPct >= 6) {
-        hrvTrend = "improving";
-      } else if (hrvDeltaPct <= -6) {
-        hrvTrend = "declining";
-      } else {
-        hrvTrend = "stable";
-      }
-    }
-  }
-
-  const spo2LatestPct =
-    latestPulseOx?.latestSpo2 ??
-    latestPulseOx?.averageSpo2 ??
-    latestSleep?.averageSleepSpo2 ??
-    null;
-  const spo2AvgPct =
-    latestPulseOx?.averageSpo2 ?? latestSleep?.averageSleepSpo2 ?? null;
-  const spo2MinPct = latestPulseOx?.minSpo2 ?? null;
-
-  const respirationAvgBpm = latestResp?.averageBreathsPerMin ?? null;
-  const respirationSleepAvgBpm = latestSleep?.averageSleepRespiration ?? null;
-
-  const stressAvg =
-    latestStress?.averageStressLevel ?? latestDaily?.averageStressLevel ?? null;
-  const stressQualifier = latestDaily?.stressQualifier ?? null;
-  const bodyBatteryLatest = latestStress?.bodyBatteryLatest ?? null;
-
-  const sleepDurationHours =
-    latestSleep?.durationInSeconds !== undefined
-      ? round1(latestSleep.durationInSeconds / 3600)
-      : null;
-  const sleepScore = latestSleep?.sleepScore ?? null;
-  const sleepQualifier = latestSleep?.sleepQualifier ?? null;
-
   const sensitivityReasons: string[] = [];
   let riskScore = 0;
 
@@ -1021,11 +920,80 @@ export function computeUserContext(params: {
       recommendedAqiAlertThreshold,
       sensitivityReasons,
       summaryText:
-        riskScore > 0
+        riskScore > 0 || recommendedAqiAlertThreshold < 100
           ? `Profile-adjusted ${cardiopulmonarySensitivity} sensitivity (alert above AQI ${recommendedAqiAlertThreshold}). Connect Garmin for real-time biometric adaptation.`
           : "Connect Garmin to personalize air-quality alert thresholds using resting HR, HRV, SpO2, respiration, and stress.",
     };
   }
+
+  const latestDaily = params.dailies[0];
+  const latestHrv = params.hrvs[0];
+  const latestStress = params.stresses[0];
+  const latestPulseOx = params.pulseOxes[0];
+  const latestResp = params.respirations[0];
+  const latestSleep = params.sleeps[0];
+
+  const rhrValues = params.dailies
+    .map((d) => d.restingHeartRateBpm)
+    .filter((v): v is number => v !== undefined);
+  const restingHrBpm = latestDaily?.restingHeartRateBpm ?? null;
+  const restingHrBaselineBpm =
+    rhrValues.length >= 2
+      ? round1(
+          rhrValues.slice(1).reduce((a, b) => a + b, 0) /
+            (rhrValues.length - 1),
+        )
+      : restingHrBpm;
+
+  const hrvValues = params.hrvs
+    .map((h) => h.lastNightAvgMs)
+    .filter((v): v is number => v !== undefined);
+  const hrvLastNightMs = latestHrv?.lastNightAvgMs ?? null;
+  const hrv7DayAvgMs =
+    hrvValues.length > 0
+      ? round1(hrvValues.reduce((a, b) => a + b, 0) / hrvValues.length)
+      : null;
+
+  let hrvTrend: UserContextSummary["hrvTrend"] = "insufficient_data";
+  let hrvDeltaPct: number | null = null;
+  if (hrvLastNightMs !== null && hrvValues.length >= 2) {
+    const prior = hrvValues.slice(1);
+    const priorAvg = prior.reduce((a, b) => a + b, 0) / prior.length;
+    if (priorAvg > 0) {
+      hrvDeltaPct = round1(((hrvLastNightMs - priorAvg) / priorAvg) * 100);
+      if (hrvDeltaPct >= 6) {
+        hrvTrend = "improving";
+      } else if (hrvDeltaPct <= -6) {
+        hrvTrend = "declining";
+      } else {
+        hrvTrend = "stable";
+      }
+    }
+  }
+
+  const spo2LatestPct =
+    latestPulseOx?.latestSpo2 ??
+    latestPulseOx?.averageSpo2 ??
+    latestSleep?.averageSleepSpo2 ??
+    null;
+  const spo2AvgPct =
+    latestPulseOx?.averageSpo2 ?? latestSleep?.averageSleepSpo2 ?? null;
+  const spo2MinPct = latestPulseOx?.minSpo2 ?? null;
+
+  const respirationAvgBpm = latestResp?.averageBreathsPerMin ?? null;
+  const respirationSleepAvgBpm = latestSleep?.averageSleepRespiration ?? null;
+
+  const stressAvg =
+    latestStress?.averageStressLevel ?? latestDaily?.averageStressLevel ?? null;
+  const stressQualifier = latestDaily?.stressQualifier ?? null;
+  const bodyBatteryLatest = latestStress?.bodyBatteryLatest ?? null;
+
+  const sleepDurationHours =
+    latestSleep?.durationInSeconds !== undefined
+      ? round1(latestSleep.durationInSeconds / 3600)
+      : null;
+  const sleepScore = latestSleep?.sleepScore ?? null;
+  const sleepQualifier = latestSleep?.sleepQualifier ?? null;
 
   if (spo2MinPct !== null && spo2MinPct < 94) {
     riskScore += 2;

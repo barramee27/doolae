@@ -77,6 +77,7 @@ interface Props {
   open: boolean;
   userId: string;
   profile: AccountProfileSnapshot | undefined;
+  hasEmailPassword: boolean;
   isEditing: boolean;
   onClose: () => void;
   onSwitchAccount: (nextUserId: string) => void;
@@ -86,12 +87,14 @@ export function AccountSetupModal({
   open,
   userId,
   profile,
+  hasEmailPassword,
   isEditing,
   onClose,
   onSwitchAccount,
 }: Props) {
   const upsertProfile = useMutation(api.profile.upsertProfile);
-  const signInByEmail = useMutation(api.profile.signInByEmail);
+  const setEmailPassword = useAction(api.profile.setEmailPassword);
+  const signInByEmail = useAction(api.profile.signInByEmail);
   const refreshAirQuality = useAction(api.airQuality.refreshAirQuality);
 
   const [mode, setMode] = useState<"create" | "signin">("create");
@@ -100,6 +103,7 @@ export function AccountSetupModal({
   // Step 1: Account & Basics
   const [displayName, setDisplayName] = useState("");
   const [email, setEmail] = useState("");
+  const [accountPassword, setAccountPassword] = useState("");
   const [age, setAge] = useState("");
   const [biologicalSex, setBiologicalSex] = useState<
     "" | "male" | "female" | "other" | "prefer_not_to_say"
@@ -129,6 +133,7 @@ export function AccountSetupModal({
 
   // Sign-in state
   const [signInEmail, setSignInEmail] = useState("");
+  const [signInPassword, setSignInPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -136,6 +141,8 @@ export function AccountSetupModal({
     if (!open || !profile) return;
     setDisplayName(profile.displayName ?? "");
     setEmail(profile.email ?? "");
+    setAccountPassword("");
+    setSignInPassword("");
     setAge(profile.age !== undefined ? String(profile.age) : "");
     setBiologicalSex(profile.biologicalSex ?? "");
     setPreferredLocation(profile.preferredLocation || "chiang-mai");
@@ -182,6 +189,11 @@ export function AccountSetupModal({
   ].filter(Boolean).length;
   const precisionPct = Math.min(100, 20 + filledSignals * 16);
 
+  const normalizedEmail = email.trim().toLowerCase();
+  const needsEmailPassword =
+    Boolean(normalizedEmail) &&
+    (!hasEmailPassword || normalizedEmail !== (profile?.email ?? ""));
+
   const handleSaveAccount = async () => {
     if (!displayName.trim()) {
       setError("Please enter your name so doolae AI can personalize your guidance.");
@@ -193,14 +205,34 @@ export function AccountSetupModal({
       setStep(1);
       return;
     }
+    if (needsEmailPassword && accountPassword.length < 8) {
+      setError(
+        "Please set a password (at least 8 characters) to protect email sign-in for your medical record.",
+      );
+      setStep(1);
+      return;
+    }
+    if (accountPassword.length > 0 && accountPassword.length < 8) {
+      setError("Password must be at least 8 characters.");
+      setStep(1);
+      return;
+    }
 
     setBusy(true);
     setError(null);
     try {
+      if (normalizedEmail && accountPassword.length >= 8) {
+        await setEmailPassword({
+          userId,
+          email: normalizedEmail,
+          password: accountPassword,
+        });
+      }
+
       await upsertProfile({
         userId,
         displayName: displayName.trim(),
-        email: email.trim() ? email.trim().toLowerCase() : null,
+        email: normalizedEmail || null,
         age: parsedAge !== undefined ? Math.round(parsedAge) : null,
         biologicalSex: biologicalSex || null,
         preferredLocation: preferredLocation.trim() || "chiang-mai",
@@ -245,20 +277,22 @@ export function AccountSetupModal({
 
   const handleSignIn = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!signInEmail.trim()) {
-      setError("Enter the email address you used when creating your account.");
+    if (!signInEmail.trim() || !signInPassword) {
+      setError("Enter both your account email address and password.");
       return;
     }
     setBusy(true);
     setError(null);
     try {
-      const res = await signInByEmail({ email: signInEmail.trim() });
+      const res = await signInByEmail({
+        email: signInEmail.trim(),
+        password: signInPassword,
+      });
       if (!res.found) {
-        setError(
-          `No saved account found for "${signInEmail.trim()}". Switch to Create Account to set one up.`,
-        );
+        setError(res.error);
         return;
       }
+      setSignInPassword("");
       onSwitchAccount(res.userId);
       onClose();
     } catch (err) {
@@ -342,16 +376,32 @@ export function AccountSetupModal({
         {mode === "signin" ? (
           <form onSubmit={(e) => void handleSignIn(e)} className="modal-body">
             <div className="account-info-box">
-              Enter the email you saved when creating your doolae account to restore your medical record, Garmin connection, symptom journal, and Gemini AI chat history.
+              Enter your email and password to restore your medical record,
+              Garmin connection, symptom journal, and Gemini AI chat history.
+              Accounts created before passwords were required must first set a
+              password from Edit Profile on the device where they are signed in.
             </div>
             <label className="form-field">
               <span className="profile-label">Account Email Address</span>
               <input
                 type="email"
                 className="input"
+                autoComplete="email"
                 placeholder="you@example.com"
                 value={signInEmail}
                 onChange={(e) => setSignInEmail(e.target.value)}
+                required
+              />
+            </label>
+            <label className="form-field">
+              <span className="profile-label">Password</span>
+              <input
+                type="password"
+                className="input"
+                autoComplete="current-password"
+                placeholder="Enter your account password"
+                value={signInPassword}
+                onChange={(e) => setSignInPassword(e.target.value)}
                 required
               />
             </label>
@@ -418,12 +468,36 @@ export function AccountSetupModal({
                     <input
                       type="email"
                       className="input"
+                      autoComplete="email"
                       placeholder="mint@example.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                     />
                   </label>
                 </div>
+
+                {normalizedEmail && (
+                  <label className="form-field">
+                    <span className="profile-label">
+                      {needsEmailPassword
+                        ? "Account Password * (min 8 chars — protects email sign-in)"
+                        : "New Password (optional — leave blank to keep current)"}
+                    </span>
+                    <input
+                      type="password"
+                      className="input"
+                      autoComplete="new-password"
+                      minLength={8}
+                      placeholder={
+                        needsEmailPassword
+                          ? "Create a password (at least 8 characters)"
+                          : "Leave blank to keep your current password"
+                      }
+                      value={accountPassword}
+                      onChange={(e) => setAccountPassword(e.target.value)}
+                    />
+                  </label>
+                )}
 
                 <div className="form-grid-2">
                   <label className="form-field">
@@ -788,6 +862,16 @@ export function AccountSetupModal({
                         }
                         if (step === 1 && !ageValid) {
                           setError("Please enter a valid age between 1 and 120.");
+                          return;
+                        }
+                        if (step === 1 && needsEmailPassword && accountPassword.length < 8) {
+                          setError(
+                            "Please set a password (at least 8 characters) to protect email sign-in.",
+                          );
+                          return;
+                        }
+                        if (step === 1 && accountPassword.length > 0 && accountPassword.length < 8) {
+                          setError("Password must be at least 8 characters.");
                           return;
                         }
                         setError(null);

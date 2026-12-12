@@ -106,7 +106,13 @@ const AGENT_TOOLS = [
               type: "ARRAY",
               items: { type: "STRING" },
               description:
-                "Full list of conditions from: asthma, allergic_rhinitis, sensitive_lungs, copd, cardiovascular, pregnancy, sinusitis, migraine.",
+                "Conditions to add to the user's profile (merged with existing conditions; previously saved conditions are preserved). Allowed values: asthma, allergic_rhinitis, sensitive_lungs, copd, cardiovascular, pregnancy, sinusitis, migraine.",
+            },
+            removeConditions: {
+              type: "ARRAY",
+              items: { type: "STRING" },
+              description:
+                "Conditions to remove from the user's profile ONLY if the user explicitly says they no longer have them.",
             },
             medications: {
               type: "STRING",
@@ -267,7 +273,7 @@ function buildSystemInstruction(snapshot: {
     aqiAtTime?: number;
     loggedAt: number;
   }>;
-}, latestUserMessage?: string): string {
+}, latestUserMessage?: string, overrideLanguage?: "en" | "th"): string {
   const ctx = snapshot.userContext;
   const r = snapshot.latestReading;
   const p = snapshot.profile;
@@ -276,13 +282,17 @@ function buildSystemInstruction(snapshot: {
     latestUserMessage && /[\u0E00-\u0E7F]/.test(latestUserMessage),
   );
   const langRule =
-    p.preferredLanguage === "th" && !latestUserMessage
-      ? "LANGUAGE REQUIREMENT: Respond in natural, friendly Thai (ภาษาไทย)."
-      : p.preferredLanguage === "en" && !userWroteThai
-        ? "LANGUAGE REQUIREMENT: Respond strictly in clear, warm English (even if station names or tool outputs include Thai text)."
-        : userWroteThai
-          ? "LANGUAGE REQUIREMENT: The user wrote in Thai. You MUST reply in natural, friendly Thai (ภาษาไทย)."
-          : "LANGUAGE REQUIREMENT: The user wrote in English. You MUST reply strictly in clear, warm English (do NOT switch to Thai even if AQICN station names contain Thai characters).";
+    overrideLanguage === "th"
+      ? "LANGUAGE REQUIREMENT: Respond strictly in natural, friendly Thai (ภาษาไทย)."
+      : overrideLanguage === "en"
+        ? "LANGUAGE REQUIREMENT: Respond strictly in clear, warm English (do NOT switch to Thai even if AQICN station names contain Thai characters)."
+        : p.preferredLanguage === "th" && !latestUserMessage
+          ? "LANGUAGE REQUIREMENT: Respond in natural, friendly Thai (ภาษาไทย)."
+          : p.preferredLanguage === "en" && !userWroteThai
+            ? "LANGUAGE REQUIREMENT: Respond strictly in clear, warm English (even if station names or tool outputs include Thai text)."
+            : userWroteThai
+              ? "LANGUAGE REQUIREMENT: The user wrote in Thai. You MUST reply in natural, friendly Thai (ภาษาไทย)."
+              : "LANGUAGE REQUIREMENT: The user wrote in English. You MUST reply strictly in clear, warm English (do NOT switch to Thai even if AQICN station names contain Thai characters).";
 
   return [
     "You are doolae (ดูแล), a personal air-quality & wearable health AI coach built for people living in Chiang Mai and across Asia.",
@@ -348,7 +358,7 @@ export const getAgentState = query({
       ctx.db
         .query("agentMessages")
         .withIndex("by_user_created", (q) => q.eq("userId", userId))
-        .order("asc")
+        .order("desc")
         .take(50),
       ctx.db
         .query("dailyBriefings")
@@ -360,7 +370,7 @@ export const getAgentState = query({
     return {
       geminiConfigured: Boolean(env.GEMINI_API_KEY?.trim()),
       model: env.GEMINI_MODEL?.trim() || DEFAULT_GEMINI_MODEL,
-      messages,
+      messages: messages.reverse(),
       latestBriefing: latestBriefing ?? null,
     };
   },
@@ -515,15 +525,53 @@ export const sendMessage = mutation({
   },
 });
 
+const CLEAR_BATCH_SIZE = 500;
+
 export const clearConversation = mutation({
   args: { userId: v.string() },
   handler: async (ctx, { userId }) => {
+    const cutoff = Date.now();
     const msgs = await ctx.db
       .query("agentMessages")
-      .withIndex("by_user_created", (q) => q.eq("userId", userId))
-      .take(100);
+      .withIndex("by_user_created", (q) =>
+        q.eq("userId", userId).lte("createdAt", cutoff),
+      )
+      .order("desc")
+      .take(CLEAR_BATCH_SIZE);
     for (const msg of msgs) {
       await ctx.db.delete(msg._id);
+    }
+    if (msgs.length === CLEAR_BATCH_SIZE) {
+      await ctx.scheduler.runAfter(0, internal.aiAgent.clearConversationBatch, {
+        userId,
+        beforeCreatedAt: cutoff,
+      });
+    }
+    return { deleted: msgs.length };
+  },
+});
+
+export const clearConversationBatch = internalMutation({
+  args: {
+    userId: v.string(),
+    beforeCreatedAt: v.number(),
+  },
+  handler: async (ctx, { userId, beforeCreatedAt }) => {
+    const msgs = await ctx.db
+      .query("agentMessages")
+      .withIndex("by_user_created", (q) =>
+        q.eq("userId", userId).lte("createdAt", beforeCreatedAt),
+      )
+      .order("desc")
+      .take(CLEAR_BATCH_SIZE);
+    for (const msg of msgs) {
+      await ctx.db.delete(msg._id);
+    }
+    if (msgs.length === CLEAR_BATCH_SIZE) {
+      await ctx.scheduler.runAfter(0, internal.aiAgent.clearConversationBatch, {
+        userId,
+        beforeCreatedAt,
+      });
     }
     return { deleted: msgs.length };
   },
@@ -628,6 +676,7 @@ export const runAgentTurn = internalAction({
 
       const toolAudit: Array<{ name: string; summary: string }> = [];
       let finalText = "";
+      let lastPartialText = "";
 
       for (let step = 0; step < 4; step += 1) {
         const res = await callGemini({
@@ -641,13 +690,17 @@ export const runAgentTurn = internalAction({
         const modelContent = res.candidates?.[0]?.content;
         const parts = modelContent?.parts ?? [];
         const functionCalls = parts.filter((p) => p.functionCall);
+        const stepText = parts
+          .map((p) => p.text ?? "")
+          .join("")
+          .trim();
 
         if (functionCalls.length === 0) {
-          finalText = parts
-            .map((p) => p.text ?? "")
-            .join("")
-            .trim();
+          finalText = stepText;
           break;
+        }
+        if (stepText) {
+          lastPartialText = stepText;
         }
 
         // Preserve exact model parts (including thoughtSignature!) per Gemini 3.x spec
@@ -735,8 +788,13 @@ export const runAgentTurn = internalAction({
                       : undefined,
                   age:
                     typeof argsObj.age === "number" ? argsObj.age : undefined,
-                  conditions: Array.isArray(argsObj.conditions)
+                  addConditions: Array.isArray(argsObj.conditions)
                     ? argsObj.conditions.filter(
+                        (c): c is string => typeof c === "string",
+                      )
+                    : undefined,
+                  removeConditions: Array.isArray(argsObj.removeConditions)
+                    ? argsObj.removeConditions.filter(
                         (c): c is string => typeof c === "string",
                       )
                     : undefined,
@@ -857,8 +915,27 @@ export const runAgentTurn = internalAction({
         });
       }
 
+      if (
+        !finalText &&
+        contents[contents.length - 1]?.parts.some((p) => p.functionResponse)
+      ) {
+        const summaryRes = await callGemini({
+          apiKey,
+          model,
+          systemInstruction,
+          contents,
+          useTools: false,
+        });
+        const summaryParts = summaryRes.candidates?.[0]?.content?.parts ?? [];
+        finalText = summaryParts
+          .map((p) => p.text ?? "")
+          .join("")
+          .trim();
+      }
+
       if (!finalText) {
         finalText =
+          lastPartialText ||
           "I checked your live data, but could not generate a final summary. Please try asking again.";
       }
 
@@ -906,7 +983,7 @@ export const generateDailyBriefing = action({
       (snapshot.profile.preferredLanguage === "th" ? "th" : "en");
 
     const systemInstruction = [
-      buildSystemInstruction(snapshot),
+      buildSystemInstruction(snapshot, undefined, lang),
       "",
       `Generate a concise, personalized Air-Quality & Wearable Daily Briefing strictly as JSON in ${lang === "th" ? "natural Thai (ภาษาไทย)" : "English"}.`,
       'Return ONLY valid JSON with these exact keys: "verdict" ("go" | "caution" | "stay_indoors"), "headline" (max 14 words), "summary" (2 crisp sentences citing real AQI + Garmin/profile metrics), "bestWindow" (short guidance on timing or forecast trend), "maskAdvice" (short specific mask advice), "workoutAdvice" (short specific exercise guidance), "indoorAdvice" (short HEPA/window advice).',
@@ -921,7 +998,7 @@ export const generateDailyBriefing = action({
           role: "user",
           parts: [
             {
-              text: "Create my personalized daily air-quality and recovery briefing now based on my latest Garmin data and live AQICN reading.",
+              text: `Create my personalized daily air-quality and recovery briefing now in ${lang === "th" ? "Thai (ภาษาไทย)" : "English"} based on my latest Garmin data and live AQICN reading.`,
             },
           ],
         },
