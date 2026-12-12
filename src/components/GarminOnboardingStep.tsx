@@ -1,21 +1,22 @@
 import { useEffect, useState } from "react";
 import { useAction } from "convex/react";
+import { ConvexError } from "convex/values";
 import {
   Activity,
   CheckCircle2,
-  Flame,
+  KeyRound,
   Link2,
   RefreshCw,
   ShieldCheck,
   Unplug,
-  Watch,
 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 
 interface IntegrationConfig {
-  mode: "live" | "demo";
   oauthConfigured: boolean;
+  personalEnvKeyConfigured: boolean;
   webhookTokenRequired: boolean;
+  aqicnConfigured: boolean;
   oauthStartUrl: string;
   oauthCallbackUrl: string;
   unifiedWebhookUrl: string;
@@ -25,7 +26,7 @@ interface GarminConnection {
   userId: string;
   garminUserId: string;
   status: "connected" | "disconnected" | "deregistered" | "needs_reauth";
-  mode: "live" | "demo";
+  mode: "personal" | "oauth";
   deviceName?: string;
   permissions: string[];
   connectedAt: number;
@@ -37,6 +38,24 @@ interface Props {
   userId: string;
   config: IntegrationConfig | undefined;
   connection: GarminConnection | null | undefined;
+}
+
+function extractErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ConvexError) {
+    return typeof err.data === "string" ? err.data : JSON.stringify(err.data);
+  }
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  return fallback;
+}
+
+function getLocalCalendarDate(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
 }
 
 function formatTime(ts?: number): string {
@@ -51,10 +70,13 @@ function formatTime(ts?: number): string {
 }
 
 export function GarminOnboardingStep({ userId, config, connection }: Props) {
-  const connectDemoAndSeed = useAction(api.garmin.connectDemoAndSeed);
-  const simulateDemoWebhookSync = useAction(api.garmin.simulateDemoWebhookSync);
+  const connectGarminPersonalApi = useAction(
+    api.garmin.connectGarminPersonalApi,
+  );
+  const syncGarminPersonalNow = useAction(api.garmin.syncGarminPersonalNow);
   const disconnectGarmin = useAction(api.garmin.disconnectGarmin);
 
+  const [apiKeyInput, setApiKeyInput] = useState("");
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{
     tone: "good" | "warn" | "danger" | "info";
@@ -71,19 +93,12 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
     if (status === "connected") {
       setFeedback({
         tone: "good",
-        text: "Garmin Connect linked via OAuth 2.0 PKCE. Waiting for Garmin Health API push/ping webhooks.",
+        text: "Garmin Connect linked via OAuth 2.0 PKCE. Live Push/Ping webhooks will stream in automatically as your watch syncs.",
       });
     } else if (status === "denied") {
       setFeedback({
         tone: "warn",
         text: `Garmin authorization was cancelled (${message ?? "user denied"}).`,
-      });
-    } else if (status === "demo_required") {
-      setFeedback({
-        tone: "info",
-        text:
-          message ??
-          "Garmin OAuth env vars are unset; use automatic Demo Mode below.",
       });
     } else {
       setFeedback({
@@ -100,51 +115,70 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
   }, []);
 
   const isConnected = connection?.status === "connected";
-  const isLive = config?.mode === "live";
 
-  const handleLiveConnect = () => {
+  const handleOAuthConnect = () => {
     if (!config) return;
     const startUrl = new URL(config.oauthStartUrl);
     startUrl.searchParams.set("userId", userId);
-    startUrl.searchParams.set("returnTo", window.location.origin + window.location.pathname);
+    startUrl.searchParams.set(
+      "returnTo",
+      window.location.origin + window.location.pathname,
+    );
     window.location.href = startUrl.toString();
   };
 
-  const handleDemoConnect = async () => {
-    setBusyAction("demo_connect");
+  const handlePersonalConnect = async (useEnvKey = false) => {
+    const trimmed = apiKeyInput.trim();
+    if (!useEnvKey && !trimmed) {
+      setFeedback({
+        tone: "warn",
+        text: "Paste your Garmin Personal API Key from Garmin Connect Account Settings first.",
+      });
+      return;
+    }
+
+    setBusyAction(useEnvKey ? "personal_env" : "personal_key");
     setFeedback(null);
     try {
-      const res = await connectDemoAndSeed({ userId });
+      const res = await connectGarminPersonalApi({
+        userId,
+        apiKey: useEnvKey ? undefined : trimmed,
+        todayDate: getLocalCalendarDate(),
+      });
+      setApiKeyInput("");
       setFeedback({
         tone: "good",
-        text: `Connected Demo Garmin (${res.garminUserId}) and delivered ${res.webhooksSent} Garmin push webhooks through /api/garmin/webhooks.`,
+        text:
+          res.totalIngested > 0
+            ? `Connected to Garmin Personal API (${res.garminUserId}) and synced ${res.totalIngested} real summary records (${res.startDate} to ${res.endDate}).`
+            : `Connected to Garmin Personal API (${res.garminUserId}). No wellness summaries found in ${res.startDate}–${res.endDate} yet; sync your watch with Garmin Connect and click Sync Now.`,
       });
     } catch (err) {
       setFeedback({
         tone: "danger",
-        text: err instanceof Error ? err.message : "Failed to connect demo Garmin.",
+        text: extractErrorMessage(err, "Failed to connect Garmin Personal API."),
       });
     } finally {
       setBusyAction(null);
     }
   };
 
-  const handleSimulateSync = async (scenario: "normal_sync" | "smoke_strain") => {
-    setBusyAction(scenario);
+  const handlePersonalSync = async () => {
+    setBusyAction("personal_sync");
     setFeedback(null);
     try {
-      await simulateDemoWebhookSync({ userId, scenario });
+      const res = await syncGarminPersonalNow({
+        userId,
+        todayDate: getLocalCalendarDate(),
+      });
       setFeedback({
-        tone: scenario === "smoke_strain" ? "warn" : "good",
-        text:
-          scenario === "smoke_strain"
-            ? "Ingested smoky-day physiological strain webhook (lower HRV, 93-95% SpO2, elevated RHR & respiration)."
-            : "Ingested fresh recovery watch sync webhook through /api/garmin/webhooks.",
+        tone: "good",
+        text: `Synced ${res.totalIngested} real Garmin summary record(s) for ${res.startDate} through ${res.endDate}.`,
       });
     } catch (err) {
       setFeedback({
         tone: "danger",
-        text: err instanceof Error ? err.message : "Webhook simulation failed.",
+        text: extractErrorMessage(err, "Failed to sync Garmin data."),
       });
     } finally {
       setBusyAction(null);
@@ -159,14 +193,14 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
       setFeedback({
         tone: "info",
         text:
-          res.mode === "live"
+          res.mode === "oauth"
             ? "Garmin registration revoked and server-side OAuth tokens deleted."
-            : "Sent Garmin deregistrations webhook to /api/garmin/webhooks and disconnected demo watch.",
+            : "Garmin Personal API key and cached JWT deleted from server.",
       });
     } catch (err) {
       setFeedback({
         tone: "danger",
-        text: err instanceof Error ? err.message : "Disconnect failed.",
+        text: extractErrorMessage(err, "Disconnect failed."),
       });
     } finally {
       setBusyAction(null);
@@ -181,7 +215,8 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
       return (
         <span className="pill pill-good">
           <CheckCircle2 size={14} />
-          Connected ({connection.mode === "live" ? "Live OAuth 2.0" : "Demo"})
+          Connected (
+          {connection.mode === "oauth" ? "OAuth 2.0" : "Personal API"})
         </span>
       );
     }
@@ -195,29 +230,16 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
     <section className="card">
       <div className="section-header">
         <div>
-          <p className="section-kicker">Onboarding · Wearable Context</p>
+          <p className="section-kicker">Onboarding · Real Wearable Context</p>
           <h2 className="section-title">Connect your Garmin</h2>
           <p className="section-desc">
-            Share daily summaries, resting heart rate, overnight HRV, SpO2,
-            respiration, stress, and sleep so doolae can tighten air-quality
-            warnings when your body shows cardiopulmonary strain.
+            Connect your real Garmin Connect account to stream resting heart
+            rate, overnight HRV, SpO2, respiration, stress, Body Battery, and
+            sleep into personalized air-quality thresholds.
           </p>
         </div>
         <div className="btn-row">{statusBadge()}</div>
       </div>
-
-      {!isLive && config && (
-        <div className="banner banner-info" style={{ marginBottom: 14 }}>
-          <div>
-            <strong>Automatic Demo Mode active:</strong>{" "}
-            <code>GARMIN_CLIENT_ID</code> / <code>GARMIN_CLIENT_SECRET</code>{" "}
-            are not set in Convex env vars. Demo readings still flow through the
-            real <code>POST /api/garmin/webhooks</code> ingestion pipeline so
-            you can test the full reactive stack before Garmin approves API
-            access.
-          </div>
-        </div>
-      )}
 
       {feedback && (
         <div
@@ -235,104 +257,202 @@ export function GarminOnboardingStep({ userId, config, connection }: Props) {
         </div>
       )}
 
-      <div className="btn-row" style={{ marginBottom: connection ? 16 : 0 }}>
-        {!isConnected ? (
-          isLive ? (
+      {!isConnected ? (
+        <div className="connect-grid">
+          {/* Option 1: Garmin Connect Personal API (works locally & immediately) */}
+          <div className="connect-option">
+            <div className="connect-option-head">
+              <div>
+                <h3 className="connect-option-title">
+                  Garmin Personal API Key
+                </h3>
+                <p className="connect-option-sub">
+                  Direct connection to{" "}
+                  <code>personal.connectapi.garmin.com</code>. Works locally
+                  right now with your own watch — no partner review or public
+                  webhook tunnel required.
+                </p>
+              </div>
+              <span className="pill pill-good">Ready Locally</span>
+            </div>
+
+            <form
+              className="input-group"
+              style={{ marginTop: 12 }}
+              onSubmit={(e) => {
+                e.preventDefault();
+                void handlePersonalConnect(false);
+              }}
+            >
+              <input
+                type="password"
+                className="text-input mono"
+                value={apiKeyInput}
+                onChange={(e) => setApiKeyInput(e.target.value)}
+                placeholder="Paste Garmin Personal API Key"
+                autoComplete="off"
+                spellCheck={false}
+                aria-label="Garmin Personal API Key"
+              />
+              <button
+                type="submit"
+                className="btn btn-primary"
+                disabled={!config || busyAction !== null}
+              >
+                <KeyRound size={15} />
+                {busyAction === "personal_key"
+                  ? "Verifying & syncing..."
+                  : "Connect & Sync"}
+              </button>
+            </form>
+
+            {config?.personalEnvKeyConfigured && (
+              <div style={{ marginTop: 10 }}>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => void handlePersonalConnect(true)}
+                  disabled={busyAction !== null}
+                >
+                  <KeyRound size={14} />
+                  {busyAction === "personal_env"
+                    ? "Connecting via env key..."
+                    : "Connect using server GARMIN_PERSONAL_API_KEY"}
+                </button>
+              </div>
+            )}
+
+            <ol className="step-list">
+              <li>
+                Sign in to{" "}
+                <a
+                  href="https://connect.garmin.com/modern/settings"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Garmin Connect Web → Account Settings
+                </a>
+                .
+              </li>
+              <li>
+                Open <strong>Personal API Key</strong> and select{" "}
+                <strong>Create Key</strong> (copy it once — Garmin does not show
+                it again).
+              </li>
+              <li>
+                Paste the key above, or set it server-side via{" "}
+                <code>
+                  npx convex env set GARMIN_PERSONAL_API_KEY &apos;...&apos;
+                </code>
+                .
+              </li>
+            </ol>
+          </div>
+
+          {/* Option 2: Garmin Connect Business OAuth 2.0 PKCE */}
+          <div className="connect-option">
+            <div className="connect-option-head">
+              <div>
+                <h3 className="connect-option-title">
+                  Garmin OAuth 2.0 PKCE + Webhooks
+                </h3>
+                <p className="connect-option-sub">
+                  Multi-user Garmin Connect Developer Program flow with Push &amp;
+                  Ping/Pull webhooks at <code>/api/garmin/webhooks</code>.
+                </p>
+              </div>
+              <span
+                className={`pill ${
+                  config?.oauthConfigured ? "pill-good" : "pill-warn"
+                }`}
+              >
+                {config?.oauthConfigured ? "Configured" : "Env Vars Needed"}
+              </span>
+            </div>
+
+            <div style={{ marginTop: 12 }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={handleOAuthConnect}
+                disabled={!config?.oauthConfigured || busyAction !== null}
+              >
+                <Link2 size={15} />
+                Connect with Garmin (OAuth 2.0 PKCE)
+              </button>
+            </div>
+
+            {!config?.oauthConfigured && (
+              <div className="config-note">
+                Set <code>GARMIN_CLIENT_ID</code> and{" "}
+                <code>GARMIN_CLIENT_SECRET</code> in Convex environment
+                variables and register{" "}
+                <code>{config?.oauthCallbackUrl ?? "/api/garmin/oauth/callback"}</code>{" "}
+                as your Garmin Developer Portal redirect URI.
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        <div className="btn-row" style={{ marginBottom: 16 }}>
+          {connection.mode === "personal" ? (
             <button
               type="button"
               className="btn btn-primary"
-              onClick={handleLiveConnect}
-              disabled={!config || busyAction !== null}
+              onClick={() => void handlePersonalSync()}
+              disabled={busyAction !== null}
             >
-              <Link2 size={16} />
-              Connect with Garmin (OAuth 2.0 PKCE)
+              <RefreshCw size={15} />
+              {busyAction === "personal_sync"
+                ? "Syncing from Garmin..."
+                : "Sync Garmin Now"}
             </button>
           ) : (
             <button
               type="button"
-              className="btn btn-primary"
-              onClick={handleDemoConnect}
-              disabled={!config || busyAction !== null}
+              className="btn btn-secondary"
+              onClick={handleOAuthConnect}
+              disabled={!config?.oauthConfigured || busyAction !== null}
             >
-              <Watch size={16} />
-              {busyAction === "demo_connect"
-                ? "Seeding via Garmin webhook..."
-                : "Connect your Garmin (Demo Mode)"}
+              <Activity size={15} />
+              Reconnect / Update Permissions
             </button>
-          )
-        ) : (
-          <>
-            {!isLive && (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => handleSimulateSync("normal_sync")}
-                  disabled={busyAction !== null}
-                >
-                  <RefreshCw size={15} />
-                  {busyAction === "normal_sync"
-                    ? "Pushing webhook..."
-                    : "Simulate Recovered Sync"}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-warn"
-                  onClick={() => handleSimulateSync("smoke_strain")}
-                  disabled={busyAction !== null}
-                >
-                  <Flame size={15} />
-                  {busyAction === "smoke_strain"
-                    ? "Pushing strain webhook..."
-                    : "Simulate Haze Strain Sync"}
-                </button>
-              </>
-            )}
-            {isLive && (
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={handleLiveConnect}
-                disabled={busyAction !== null}
-              >
-                <Activity size={15} />
-                Reconnect / Update Permissions
-              </button>
-            )}
-            <button
-              type="button"
-              className="btn btn-danger-ghost"
-              onClick={handleDisconnect}
-              disabled={busyAction !== null}
-            >
-              <Unplug size={15} />
-              {busyAction === "disconnect" ? "Disconnecting..." : "Disconnect Garmin"}
-            </button>
-          </>
-        )}
-      </div>
+          )}
+          <button
+            type="button"
+            className="btn btn-danger-ghost"
+            onClick={() => void handleDisconnect()}
+            disabled={busyAction !== null}
+          >
+            <Unplug size={15} />
+            {busyAction === "disconnect"
+              ? "Disconnecting..."
+              : "Disconnect Garmin"}
+          </button>
+        </div>
+      )}
 
       {connection && (
-        <div className="connection-meta">
+        <div className="connection-meta" style={{ marginTop: isConnected ? 0 : 16 }}>
           <div>
-            <div className="meta-label">Garmin API User ID</div>
+            <div className="meta-label">Garmin User ID</div>
             <div className="meta-value mono">{connection.garminUserId}</div>
           </div>
           <div>
-            <div className="meta-label">Device / Mode</div>
+            <div className="meta-label">Connection Method</div>
             <div className="meta-value">
               {connection.deviceName ??
-                (connection.mode === "live"
-                  ? "Garmin Connect (Live)"
-                  : "Demo Wearable")}
+                (connection.mode === "oauth"
+                  ? "Garmin Connect (OAuth 2.0)"
+                  : "Garmin Connect (Personal API)")}
             </div>
           </div>
           <div>
-            <div className="meta-label">Last Webhook Sync</div>
+            <div className="meta-label">Last Data Sync</div>
             <div className="meta-value">{formatTime(connection.lastSyncAt)}</div>
           </div>
           <div>
-            <div className="meta-label">Token Security</div>
+            <div className="meta-label">Credential Storage</div>
             <div
               className="meta-value"
               style={{ display: "flex", alignItems: "center", gap: 5 }}

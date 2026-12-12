@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useAction, useQuery } from "convex/react";
+import { ConvexError } from "convex/values";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -14,6 +15,16 @@ interface Props {
   userId: string;
 }
 
+function extractErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof ConvexError) {
+    return typeof err.data === "string" ? err.data : JSON.stringify(err.data);
+  }
+  if (err instanceof Error && err.message) {
+    return err.message;
+  }
+  return fallback;
+}
+
 export function UserContextAndAqiPanel({ userId }: Props) {
   const userContext = useQuery(api.garminData.getUserContext, { userId });
   const aqiData = useQuery(api.airQuality.getPersonalizedAdvisory, { userId });
@@ -24,10 +35,11 @@ export function UserContextAndAqiPanel({ userId }: Props) {
   const [aqiError, setAqiError] = useState<string | null>(null);
   const autoFetchedRef = useRef(false);
 
-  // Auto-fetch once when the user has no stored AQICN reading yet
+  // Auto-fetch live station data once when AQICN_TOKEN is configured and no reading exists yet
   useEffect(() => {
     if (
       aqiData !== undefined &&
+      aqiData.aqicnConfigured &&
       aqiData.reading === null &&
       !autoFetchedRef.current
     ) {
@@ -35,9 +47,7 @@ export function UserContextAndAqiPanel({ userId }: Props) {
       setLoadingAqi(true);
       refreshAirQuality({ userId, location: "chiang-mai" })
         .catch((err) => {
-          setAqiError(
-            err instanceof Error ? err.message : "Failed to fetch AQICN feed.",
-          );
+          setAqiError(extractErrorMessage(err, "Failed to fetch AQICN feed."));
         })
         .finally(() => setLoadingAqi(false));
     }
@@ -50,9 +60,7 @@ export function UserContextAndAqiPanel({ userId }: Props) {
     try {
       await refreshAirQuality({ userId, location: city });
     } catch (err) {
-      setAqiError(
-        err instanceof Error ? err.message : "Failed to fetch AQICN feed.",
-      );
+      setAqiError(extractErrorMessage(err, "Failed to fetch AQICN feed."));
     } finally {
       setLoadingAqi(false);
     }
@@ -74,9 +82,7 @@ export function UserContextAndAqiPanel({ userId }: Props) {
             lng: pos.coords.longitude,
           });
         } catch (err) {
-          setAqiError(
-            err instanceof Error ? err.message : "Failed to fetch geo AQI.",
-          );
+          setAqiError(extractErrorMessage(err, "Failed to fetch geo AQI."));
         } finally {
           setLoadingAqi(false);
         }
@@ -97,6 +103,7 @@ export function UserContextAndAqiPanel({ userId }: Props) {
 
   const reading = aqiData?.reading;
   const advisory = aqiData?.advisory;
+  const aqicnConfigured = aqiData?.aqicnConfigured ?? false;
 
   return (
     <section className="two-col">
@@ -183,9 +190,9 @@ export function UserContextAndAqiPanel({ userId }: Props) {
             <h2 className="section-title">Personalized AQI Advisory</h2>
           </div>
           <span
-            className={`pill ${aqiData?.aqicnConfigured ? "pill-good" : "pill-info"}`}
+            className={`pill ${aqicnConfigured ? "pill-good" : "pill-warn"}`}
           >
-            {aqiData?.aqicnConfigured ? "AQICN Live Token" : "AQICN Demo Token"}
+            {aqicnConfigured ? "AQICN Live" : "AQICN_TOKEN Required"}
           </span>
         </div>
 
@@ -204,11 +211,12 @@ export function UserContextAndAqiPanel({ userId }: Props) {
             onChange={(e) => setLocationInput(e.target.value)}
             placeholder="City slug (e.g. chiang-mai, bangkok)"
             aria-label="AQICN city"
+            disabled={!aqicnConfigured}
           />
           <button
             type="submit"
             className="btn btn-primary btn-sm"
-            disabled={loadingAqi}
+            disabled={loadingAqi || !aqicnConfigured}
           >
             <RefreshCw size={14} />
             {loadingAqi ? "Fetching..." : "Refresh AQI"}
@@ -217,7 +225,7 @@ export function UserContextAndAqiPanel({ userId }: Props) {
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={handleUseGeolocation}
-            disabled={loadingAqi}
+            disabled={loadingAqi || !aqicnConfigured}
             title="Use browser GPS coordinates"
           >
             <Compass size={14} />
@@ -225,13 +233,22 @@ export function UserContextAndAqiPanel({ userId }: Props) {
           </button>
         </form>
 
-        {reading?.tokenMode === "demo" && (
-          <div className="banner banner-info" style={{ marginBottom: 12, fontSize: 12.5 }}>
-            <span>
-              Using WAQI&apos;s official <code>demo</code> token (pinned by
-              aqicn.org to Shanghai). Set <code>AQICN_TOKEN</code> in Convex env
-              vars to query Chiang Mai or any station worldwide.
-            </span>
+        {aqiData !== undefined && !aqicnConfigured && (
+          <div className="banner banner-warn" style={{ marginBottom: 12 }}>
+            <div>
+              <strong>Real AQICN token required:</strong> get a free API token
+              at{" "}
+              <a
+                href="https://aqicn.org/data-platform/token/"
+                target="_blank"
+                rel="noreferrer"
+              >
+                aqicn.org/data-platform/token
+              </a>{" "}
+              and configure it with{" "}
+              <code>npx convex env set AQICN_TOKEN &apos;&lt;token&gt;&apos;</code>
+              .
+            </div>
           </div>
         )}
 
@@ -337,7 +354,10 @@ export function UserContextAndAqiPanel({ userId }: Props) {
                 )}
                 {advisory.headline}
               </div>
-              <ul className="reason-list" style={{ marginTop: 2, color: "inherit" }}>
+              <ul
+                className="reason-list"
+                style={{ marginTop: 2, color: "inherit" }}
+              >
                 {advisory.guidance.map((g, i) => (
                   <li key={i}>{g}</li>
                 ))}
@@ -360,9 +380,11 @@ export function UserContextAndAqiPanel({ userId }: Props) {
           </div>
         ) : (
           <div className="empty-state">
-            {loadingAqi
-              ? "Fetching live air quality from aqicn.org/api..."
-              : "Click Refresh AQI to pull live station data from aqicn.org/api."}
+            {!aqicnConfigured
+              ? "Configure AQICN_TOKEN in Convex to pull live air-quality station readings."
+              : loadingAqi
+                ? "Fetching live air quality from aqicn.org/api..."
+                : "Click Refresh AQI to pull live station data from aqicn.org/api."}
           </div>
         )}
       </article>

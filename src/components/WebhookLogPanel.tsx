@@ -2,17 +2,23 @@ import { Webhook } from "lucide-react";
 
 interface WebhookEvent {
   _id: string;
-  deliveryType: "push" | "ping" | "deregistration" | "permissions";
+  deliveryType:
+    | "push"
+    | "ping"
+    | "personal_pull"
+    | "deregistration"
+    | "permissions";
   summaryType: string;
   itemCount: number;
-  source: "garmin" | "demo";
+  source: "garmin";
   status: "ingested" | "queued" | "ignored" | "error";
   detail?: string;
   receivedAt: number;
 }
 
 interface IntegrationConfig {
-  mode: "live" | "demo";
+  oauthConfigured: boolean;
+  personalEnvKeyConfigured: boolean;
   oauthStartUrl: string;
   oauthCallbackUrl: string;
   unifiedWebhookUrl: string;
@@ -39,11 +45,12 @@ export function WebhookLogPanel({ events, config }: Props) {
     <section className="card">
       <div className="section-header" style={{ marginBottom: 12 }}>
         <div>
-          <p className="section-kicker">Webhook Ingestion Pipeline</p>
-          <h2 className="section-title">Recent Garmin Webhook Deliveries</h2>
+          <p className="section-kicker">Garmin Ingestion Audit Log</p>
+          <h2 className="section-title">Recent Garmin Sync &amp; Webhook Events</h2>
           <p className="section-desc">
-            Every live Garmin push/ping notification and every Demo Mode sync is
-            processed through <code>POST /api/garmin/webhooks</code>.
+            Logs every real Garmin Personal API sync and every Garmin Connect
+            Push/Ping/Deregistration webhook received at{" "}
+            <code>POST /api/garmin/webhooks</code>.
           </p>
         </div>
         <span className="pill">
@@ -54,7 +61,7 @@ export function WebhookLogPanel({ events, config }: Props) {
 
       {events.length === 0 ? (
         <div className="empty-state">
-          No webhook deliveries recorded yet for this browser user.
+          No Garmin syncs or webhook deliveries recorded yet for this user.
         </div>
       ) : (
         <div className="table-wrap">
@@ -80,11 +87,7 @@ export function WebhookLogPanel({ events, config }: Props) {
                   <td className="mono">{ev.summaryType}</td>
                   <td className="mono">{ev.itemCount}</td>
                   <td>
-                    <span
-                      className={`pill ${ev.source === "garmin" ? "pill-good" : "pill-info"}`}
-                    >
-                      {ev.source}
-                    </span>
+                    <span className="pill pill-good">{ev.source}</span>
                   </td>
                   <td>
                     <span
@@ -111,7 +114,9 @@ export function WebhookLogPanel({ events, config }: Props) {
 
       {config && (
         <details style={{ marginTop: 16 }}>
-          <summary>Garmin Developer Portal Endpoint URLs (this deployment)</summary>
+          <summary>
+            Garmin Developer Portal Endpoint URLs (this deployment)
+          </summary>
           <pre className="code-block">
             {[
               `OAuth Redirect URI:   ${config.oauthCallbackUrl}`,
