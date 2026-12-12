@@ -38,7 +38,9 @@
 - `src/vite-env.d.ts` — Vite client TypeScript definitions.
 - `src/index.css` — Responsive design system for tabbed navigation, hero status banner, AI briefing grid, AI coach chat & tool-call badges, 3-step account/medical wizard modal, station search, forecast spark bars, PM2.5 exposure calculator, two-path Garmin onboarding, and sync/webhook tables.
 - `src/lib/userId.ts` — Per-browser user identity helpers (`getOrCreateUserId`, `setStoredUserId`, `resetAnonymousUserId`) stored in `localStorage`.
-- `src/App.tsx` — Consumer-first 4-tab application shell (`Overview`, `AI Coach`, `Health & Exposure`, `Garmin & Dev`), live service status pills, top-bar Account profile pill, and auto-triggered `AccountSetupModal` for new users.
+- `src/App.tsx` — Consumer-first 5-tab application shell (`Overview`, `AI Coach`, `Health & Exposure`, `VR Walk`, `Garmin & Dev`), `/vr-walk` route sync, live service status pills, top-bar Account profile pill, and auto-triggered `AccountSetupModal` for new users.
+- `src/components/VrWalkPage.tsx` — Dedicated Chiang Mai VR Walk page embedding `public/doolae-vr-walk.html` (Ang Kaew Reservoir, CMU, Wat Phra That Doi Suthep) with live outdoor AQI badge, Theater Height toggle, Reload, Open Full Tab link, and WebGL/WebXR controls guide.
+- `public/doolae-vr-walk.html` — Self-contained WebGL 2 / WebXR Chiang Mai VR Walk experience (`Doolae · เดินเที่ยวเชียงใหม่ VR`) served statically from `/` (and built into `dist/doolae-vr-walk.html`).
 - `src/components/AccountSetupModal.tsx` — 3-step Create/Edit Account, Medical Record & AI Precision Context wizard with live AI readiness score, preview, and Sign In by Email recovery.
 - `src/components/HeroStatusBanner.tsx` — Top-of-page personalized air-quality verdict card with live AQI orb, sensitivity limit, WHO multiple, Garmin recovery snapshot, and direct AI Coach CTA.
 - `src/components/AiBriefingCard.tsx` — Structured 4-tile Gemini Daily Action Plan (`Best Window`, `Mask Advice`, `Workout Plan`, `Indoor Protection`) with 1-click English & Thai generation.
