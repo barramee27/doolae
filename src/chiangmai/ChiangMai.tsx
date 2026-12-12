@@ -28,6 +28,7 @@ import "./app.css";
 const Walk = lazy(() => import("./walk/Walk"));
 const Shop = lazy(() => import("./shop/Shop"));
 
+const Doi = lazy(() => import("./doi/Doi"));
 const ChiangMap = lazy(() => import("./map/ChiangMap"));
 const tabs = [
   ["home", House, "Home", "หน้าหลัก"],
@@ -37,9 +38,11 @@ const tabs = [
 ] as const;
 type Tab = (typeof tabs)[number][0];
 const active = (): Tab | "team" =>
-  location.hash === "#team"
-    ? "team"
-    : (tabs.find((t) => t[0] === location.hash.slice(1))?.[0] ?? "home");
+  location.hash === "#air-map"
+    ? "map"
+    : location.hash === "#team"
+      ? "team"
+      : (tabs.find((t) => t[0] === location.hash.slice(1))?.[0] ?? "home");
 
 export default function ChiangMai({
   client,
@@ -53,6 +56,7 @@ export default function ChiangMai({
   const { mode, loading, values, choose, target, now } = useAir();
   const [selected, select] = useState("35t");
   const [section, go] = useState<Tab | "team">(active);
+  const [airMap, chooseAirMap] = useState(location.hash === "#air-map");
   const [sheet, setSheet] = useState<"station" | "basin" | FamilyView | null>(null);
   const level = recommendationLevel(mode, values, selected, now);
   const [earned, setEarned] = useState<Earned>({ day: dayICT(now), completed: [] });
@@ -64,7 +68,7 @@ export default function ChiangMai({
     clearFamilyAlerts();
     reset();
   };
-  const wide = section === "home" || section === "map";
+  const wide = section === "home" || (section === "map" && airMap);
   const close = () => setSheet(null);
   const openMap = () => {
     window.location.hash = "map";
@@ -76,6 +80,7 @@ export default function ChiangMai({
   useEffect(() => {
     const onHash = () => {
       go(active());
+      chooseAirMap(location.hash === "#air-map");
       setSheet(null);
       window.scrollTo({ top: 0 });
     };
@@ -213,6 +218,27 @@ export default function ChiangMai({
             </div>
           )}
           {section === "map" && (
+            <div className="da-layers">
+              <a href="#map" aria-current={!airMap ? "page" : undefined}>
+                {thai ? "ชมเมือง 3D" : "3D landmarks"}
+              </a>
+              <a href="#air-map" aria-current={airMap ? "page" : undefined}>
+                {thai ? "แผนที่ฝุ่นและ 6 สถานี" : "Air quality · 6 stations"}
+              </a>
+            </div>
+          )}
+          {section === "map" && !airMap && (
+            <Suspense
+              fallback={
+                <div role="status" className="da-card">
+                  {thai ? "กำลังเปิดดอยสุเทพ…" : "Opening Doi Suthep…"}
+                </div>
+              }
+            >
+              <Doi thai={thai} />
+            </Suspense>
+          )}
+          {section === "map" && airMap && (
             <Suspense
               fallback={
                 <div role="status" className="da-card">

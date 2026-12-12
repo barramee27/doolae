@@ -12,7 +12,7 @@ const extras = new Set([
   "data/doolae-chiangmai-districts.geojson",
 ]);
 const hashedAsset =
-  /^assets\/(?:index|Walk|Shop|arrow-left|plus|shield-alert|ChiangMap|compass|scene|maplibre-gl-worker|dm-sans-[a-z-]+|noto-sans-thai-[a-z-]+)-[a-zA-Z0-9_-]{8,}\.(?:m?js|css|woff2)$/;
+  /^assets\/(?:index|Walk|Shop|arrow-left|plus|shield-alert|ChiangMap|Doi|compass|scene|maplibre-gl-worker|dm-sans-[a-z-]+|noto-sans-thai-[a-z-]+)-[a-zA-Z0-9_-]{8,}\.(?:m?js|css|woff2)$/;
 const tags = new Set(["doolae-family-aqi", "doolae-family-test"]);
 
 function relative(url) {
@@ -160,4 +160,132 @@ self.addEventListener("notificationclick", (event) => {
       return self.clients.openWindow(root.href);
     })(),
   );
+});
+
+// Background enrollment exists only while separately enabled in the installed app.
+const familyTag = "doolae-family-air";
+function familyRecord(update) {
+  return new Promise((resolve, reject) => {
+    const db = indexedDB.open("doolae-family-v1", 1);
+    db.onupgradeneeded = () => db.result.createObjectStore("settings");
+    db.onerror = () => reject(db.error);
+    db.onsuccess = () => {
+      const tx = db.result.transaction("settings", update ? "readwrite" : "readonly");
+      const store = tx.objectStore("settings");
+      const get = store.get("air");
+      let result;
+      get.onsuccess = () => {
+        result = update ? update(get.result) : get.result;
+        if (result && update) store.put(result, "air");
+      };
+      tx.oncomplete = () => resolve(result);
+      tx.onabort = () => reject(tx.error);
+      db.result.close();
+    };
+  });
+}
+
+async function canCheckFamily() {
+  if (
+    !self.navigator.onLine ||
+    self.Notification?.permission !== "granted" ||
+    !self.registration.periodicSync ||
+    !self.navigator.permissions
+  )
+    return false;
+  const grant = await self.navigator.permissions.query({ name: "periodic-background-sync" });
+  if (grant.state !== "granted" || !(await self.registration.periodicSync.getTags()).includes(familyTag))
+    return false;
+  const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+  return clients.length === 0;
+}
+
+function enrolled(record) {
+  return (
+    record?.enabled === true &&
+    record.mode === "live" &&
+    ["35t", "36t", "o24", "o31", "o59", "o75"].includes(record.station)
+  );
+}
+
+function familySample(row) {
+  if (
+    !Number.isSafeInteger(row?.aqi) ||
+    row.aqi < 0 ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(row.date) ||
+    !/^([01]\d|2[0-3]):[0-5]\d$/.test(row.time)
+  )
+    return null;
+  const time = Date.parse(`${row.date}T${row.time}:00+07:00`);
+  const age = Date.now() - time;
+  if (
+    !Number.isFinite(age) ||
+    age < 0 ||
+    age > 7200000 ||
+    new Date(time + 7 * 3600000).toISOString().slice(0, 10) !== row.date
+  )
+    return null;
+  return { aqi: row.aqi, stamp: `${row.date} ${row.time}` };
+}
+
+async function checkFamily() {
+  if (!(await canCheckFamily())) return;
+  const before = await familyRecord();
+  if (!enrolled(before)) return;
+  const response = await fetch(new URL("/api/air", root), {
+    credentials: "omit",
+    cache: "no-store",
+    redirect: "error",
+    referrerPolicy: "no-referrer",
+    signal: AbortSignal.timeout(12000),
+  });
+  if (
+    !response.ok ||
+    response.redirected ||
+    !response.headers.get("content-type")?.includes("application/json")
+  )
+    return;
+  const rows = await response.json();
+  if (!Array.isArray(rows)) return;
+  const row = rows.find((item) => item?.id === before.station);
+  const reading = familySample(row);
+  if (!reading || !(await canCheckFamily())) return;
+  let crossed = false;
+  const updated = await familyRecord((latest) => {
+    if (
+      !enrolled(latest) ||
+      latest.station !== before.station ||
+      !latest.observed ||
+      latest.observed.stamp >= reading.stamp
+    )
+      return null;
+    crossed =
+      Number.isSafeInteger(latest.observed.aqi) &&
+      latest.observed.aqi >= 0 &&
+      latest.observed.aqi < 101 &&
+      reading.aqi >= 101;
+    return { ...latest, observed: reading };
+  });
+  if (!crossed || !updated) return;
+  const current = await familyRecord();
+  if (
+    !enrolled(current) ||
+    current.station !== before.station ||
+    current.observed?.stamp !== reading.stamp ||
+    !(await canCheckFamily()) ||
+    !familySample(row)
+  )
+    return;
+  const title = current.thai ? "Doolae · แจ้งเตือนคุณภาพอากาศ" : "Doolae · Air quality alert";
+  await self.registration.showNotification(title, {
+    tag: "doolae-family-aqi",
+    icon: new URL("doolae-192.png", root).href,
+    body: current.thai
+      ? `AQI ไทย ${reading.aqi} · ตรวจข้อมูล Air4Thai แล้วติดต่อครอบครัว`
+      : `Thai AQI ${reading.aqi} · Check Air4Thai and contact your family.`,
+  });
+}
+
+self.addEventListener("periodicsync", (event) => {
+  if (event.tag === familyTag) event.waitUntil(checkFamily().catch(() => {}));
 });

@@ -9,6 +9,7 @@ export interface Sample {
 export interface Watch {
   station: string;
   browser: boolean;
+  periodic?: boolean;
   observed: Sample | null;
   last: Sample | null;
 }
@@ -50,6 +51,7 @@ export function loadWatch(): Watch | null {
     return {
       station: data.station,
       browser: "browser" in data && data.browser === true,
+      periodic: "periodic" in data && data.periodic === true,
       observed: "observed" in data ? sample(data.observed) : null,
       last: "last" in data ? sample(data.last) : null,
     };
@@ -90,4 +92,14 @@ export function observe(watch: Watch, current: Sample): Watch | null {
   const crossed =
     watch.observed && watch.observed.aqi < 101 && current.aqi >= 101 && watch.last?.stamp !== current.stamp;
   return { ...watch, observed: current, last: crossed ? current : watch.last };
+}
+
+// A hidden tab may deliver only a device notification already authorized by its owner.
+export function alertDelivery(
+  visible: boolean,
+  enrolled: boolean,
+  ready: boolean,
+  grant: NotificationPermission | null,
+) {
+  return { banner: visible, browser: enrolled && ready && grant === "granted" };
 }

@@ -1,0 +1,200 @@
+.dt-card {
+  padding: 13px 16px 8px;
+}
+.dt-buttons,
+.dt-buttons button,
+.dt-side button,
+.dt-labels button,
+.dt-notes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dt-buttons {
+  padding-bottom: 12px;
+  flex-wrap: wrap;
+}
+.dt-buttons button {
+  border-radius: 32px;
+  min-height: 44px;
+  color: #32536b;
+  background: #f4f7fa;
+  font-weight: 670;
+  padding: 8px 18px;
+  font-size: 0.92em;
+  justify-content: center;
+}
+.dt-buttons button[aria-pressed="true"] {
+  background: #0f766e;
+  color: white;
+}
+.dt-stage {
+  isolation: isolate;
+  position: relative;
+  height: clamp(450px, calc(100dvh - 388px), 725px);
+  overflow: hidden;
+  border-radius: 18px;
+  background: #d2e6e9;
+}
+.dt-viewport,
+.dt-labels,
+.dt-loading {
+  position: absolute;
+  inset: 0;
+}
+.dt-viewport canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+.dt-viewport canvas:active {
+  cursor: grabbing;
+}
+.dt-labels,
+.dt-caption {
+  pointer-events: none;
+}
+.dt-labels button {
+  min-height: 44px;
+  top: 0;
+  left: 0;
+  position: absolute;
+  pointer-events: auto;
+  border-radius: 24px;
+  font-size: 0.86em;
+  background: #102f3ceb;
+  color: white;
+  font-weight: 720;
+  white-space: nowrap;
+  padding: 6px 12px;
+  box-shadow: 0 3px 11px #14233a38;
+  border: 1px solid #ffffff91;
+  gap: 3px;
+}
+.dt-labels button[hidden] {
+  display: none;
+}
+.dt-labels button i {
+  width: 9px;
+  height: 9px;
+  border: 2px solid white;
+  border-radius: 50%;
+  background: #ffad20;
+  position: absolute;
+  top: calc(50% + var(--dy) - 4px);
+  left: calc(50% + var(--dx) - 4px);
+  box-shadow: 0 1px 5px #182533;
+}
+.dt-side {
+  position: absolute;
+  right: 13px;
+  top: 13px;
+  display: grid;
+  gap: 5px;
+}
+.dt-side button,
+.dt-loading button {
+  background: #fffffff5;
+  min-height: 44px;
+  width: 44px;
+  justify-content: center;
+  border-radius: 14px;
+  color: #194754;
+  box-shadow: 0 3px 10px #0f354438;
+}
+.dt-side svg {
+  width: 19px;
+}
+.dt-caption {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 55px 22px 17px;
+  background: linear-gradient(transparent, #071d2eac);
+  color: white;
+  text-shadow: 0 2px 4px #061e31b0;
+}
+.dt-caption h2 {
+  font-size: 1.35em;
+}
+.dt-caption p {
+  font-size: 0.88em;
+}
+.dt-notes {
+  font-size: 0.74em;
+  justify-content: space-between;
+  color: #526680;
+  padding: 8px 3px 0;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.dt-notes a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+}
+.dt-card[data-full="true"] {
+  position: fixed;
+  inset: 0;
+  background: white;
+  z-index: 60;
+  border-radius: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: max(13px, env(safe-area-inset-top));
+}
+.dt-card[data-full="true"] .dt-stage {
+  height: auto;
+  flex: 1;
+}
+.dt-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  text-align: center;
+  padding: 24px;
+}
+.dt-loading button {
+  width: auto;
+  padding: 6px 18px;
+}
+@media (max-width: 680px) {
+  .dt-card {
+    padding: 10px;
+  }
+  .dt-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+  .dt-buttons button {
+    padding: 7px 4px;
+    font-size: 0.81em;
+  }
+  .dt-stage {
+    height: clamp(415px, 58dvh, 670px);
+  }
+  .dt-side {
+    right: 7px;
+    top: 7px;
+    gap: 3px;
+  }
+  .dt-labels button {
+    font-size: 0.73em;
+    padding: 6px 7px;
+  }
+  .dt-caption {
+    padding: 44px 13px 12px;
+  }
+  .dt-caption h2 {
+    font-size: 1em;
+  }
+  .dt-caption p {
+    font-size: 0.76em;
+  }
+  .dt-notes a {
+    min-height: 32px;
+  }
+}

@@ -4,7 +4,8 @@ import { Sheet } from "../Details";
 import { stations, type Mode, type Readings } from "../data";
 import { modeLabel } from "../labels";
 import { clearFamilyAlerts, notify, registerPublicWorker } from "./device";
-import { fresh, loadWatch, observe, saveWatch, subscribe, type Sample } from "./monitor";
+import { alertDelivery, fresh, loadWatch, observe, saveWatch, subscribe, type Sample } from "./monitor";
+import { stopBackground, useBackground } from "./background";
 import "./alerts.css";
 
 export { clearFamilyAlerts };
@@ -37,6 +38,7 @@ export default function Alerts({ thai, station, mode, values, now, open, close }
   const request = useRef(0);
   const pinned = watch?.station ?? station;
   const current = navigator.onLine ? fresh(mode, values, pinned, now) : null;
+  const background = useBackground(worker, mode, watch, thai, current, grant);
   const enabled = Boolean(watch);
   const browser = Boolean(watch?.browser && worker && grant === "granted");
 
@@ -66,28 +68,29 @@ export default function Alerts({ thai, station, mode, values, now, open, close }
   }, []);
 
   useEffect(() => {
-    if (!enabled || mode !== "live" || document.visibilityState !== "visible") return;
+    if (!enabled || mode !== "live" || !background.loaded) return;
     const reading = fresh(mode, values, pinned, now);
     if (!reading) return;
     let active = true;
     const check = () => {
-      if (
-        !active ||
-        !navigator.onLine ||
-        document.visibilityState !== "visible" ||
-        !fresh(mode, values, pinned, Date.now())
-      )
-        return;
+      if (!active || !navigator.onLine || !fresh(mode, values, pinned, Date.now())) return;
       const previous = loadWatch();
       if (!previous || previous.station !== pinned) return;
       // Give a previously authorized device time to reconnect to its worker after a reload.
       if (previous.browser && worker === undefined && permission() === "granted") return;
+      const delivery = alertDelivery(
+        document.visibilityState === "visible",
+        previous.browser,
+        Boolean(worker),
+        permission(),
+      );
+      if (!delivery.banner && !delivery.browser) return;
       const next = observe(previous, reading);
       if (!next) return;
       saveWatch(next);
       if (next.last !== reading) return;
-      setBanner(reading);
-      if (next.browser && worker && permission() === "granted") {
+      if (delivery.banner) setBanner(reading);
+      if (delivery.browser && worker) {
         void notify(worker, thai, reading.aqi, false).catch(() => setFeedback("failed"));
       }
     };
@@ -97,7 +100,7 @@ export default function Alerts({ thai, station, mode, values, now, open, close }
     return () => {
       active = false;
     };
-  }, [enabled, mode, values, pinned, now, thai, worker]);
+  }, [enabled, mode, values, pinned, now, thai, worker, background.loaded]);
 
   const t = (en: string, th: string) => (thai ? th : en);
   function name(id: string) {
@@ -107,6 +110,7 @@ export default function Alerts({ thai, station, mode, values, now, open, close }
 
   function pin(id: string, system: boolean) {
     if (!stations.some((item) => item.id === id)) return;
+    if (watch?.periodic) void stopBackground(worker);
     saveWatch({
       station: id,
       browser: system,
@@ -150,7 +154,15 @@ export default function Alerts({ thai, station, mode, values, now, open, close }
   const action = t("Check in with your family.", "ติดต่อคนในครอบครัวเพื่อดูแลกัน");
 
   if (!open) {
-    if (!banner || !current || !watch || current.aqi < 101 || watch.last?.stamp !== banner.stamp) return null;
+    if (
+      document.visibilityState !== "visible" ||
+      !banner ||
+      !current ||
+      !watch ||
+      current.aqi < 101 ||
+      watch.last?.stamp !== banner.stamp
+    )
+      return null;
     return (
       <div className="family-banner" role="alert">
         <Bell size={20} aria-hidden="true" />
@@ -190,8 +202,8 @@ export default function Alerts({ thai, station, mode, values, now, open, close }
         </p>
         <p className="fa-limit">
           {t(
-            "Keep this tab active and online. Alerts stop when the tab closes or your device puts it to sleep.",
-            "เปิดหน้านี้ค้างไว้และเชื่อมต่ออินเทอร์เน็ต การแจ้งเตือนจะหยุดเมื่อปิดแท็บหรือเครื่องพักการทำงาน",
+            "Keep this tab open and online. Device alerts can work in a hidden tab if your browser keeps it running. In-app banners appear only in the foreground.",
+            "เปิดแท็บนี้ไว้และต่ออินเทอร์เน็ต เมื่อสลับแท็บ เครื่องจะแจ้งเตือนได้หากเบราว์เซอร์ยังทำงาน ส่วนแถบแจ้งเตือนในแอปจะแสดงเฉพาะเมื่อเปิดดูหน้านี้",
           )}
         </p>
         {mode === "sim" ? (
@@ -238,6 +250,30 @@ export default function Alerts({ thai, station, mode, values, now, open, close }
                 <BellOff size={16} aria-hidden="true" />
                 {t("Turn off & clear", "ปิดและล้างข้อมูล")}
               </button>
+            </div>
+          )}
+          {browser && (background.available || background.on) && (
+            <div className="fa-station">
+              <button
+                type="button"
+                className="da-primary"
+                aria-pressed={background.on}
+                disabled={background.busy || (!background.on && !current)}
+                onClick={background.toggle}
+              >
+                {background.on
+                  ? t("Turn off background checks", "ปิดการตรวจเบื้องหลัง")
+                  : t("Enable background checks", "เปิดการตรวจเบื้องหลัง")}
+              </button>
+              <span>
+                {t(
+                  "The installed app can check when closed. Your browser decides how often and may skip checks. Leaving Live turns this off.",
+                  "แอปที่ติดตั้งแล้วอาจตรวจได้แม้ปิดแอป เบราว์เซอร์กำหนดเวลาเองและอาจข้ามการตรวจ ระบบจะปิดเมื่อออกจากโหมดข้อมูลสด",
+                )}
+              </span>
+              {background.failed && (
+                <span role="alert">{t("Background checks unavailable.", "ไม่สามารถตรวจเบื้องหลังได้")}</span>
+              )}
             </div>
           )}
           {watch && station !== pinned && (

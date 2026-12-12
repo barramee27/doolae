@@ -1,3 +1,4 @@
+import { stopBackground } from "./background";
 import { saveWatch } from "./monitor";
 
 let pending: Promise<ServiceWorkerRegistration | null> | null = null;
@@ -27,6 +28,7 @@ export function registerPublicWorker() {
 
 export function clearFamilyAlerts() {
   saveWatch(null);
+  void stopBackground();
   void pending
     ?.then(async (worker) => {
       if (!worker?.getNotifications) return;
