@@ -12,6 +12,13 @@ import {
   Wind,
 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
+import {
+  translateAqiLevel,
+  translateGarminContextSummary,
+  translateGarminReason,
+  translateSensitivity,
+  useI18n,
+} from "../lib/i18n";
 
 interface Props {
   userId: string;
@@ -19,20 +26,20 @@ interface Props {
 }
 
 const STATION_PRESETS = [
-  { label: "Chiang Mai", slug: "chiang-mai" },
-  { label: "City Hall CM", slug: "@6817" },
-  { label: "Yupparaj CM", slug: "@1822" },
-  { label: "Chiang Rai", slug: "chiang-rai" },
-  { label: "Bangkok", slug: "bangkok" },
-  { label: "Phuket", slug: "phuket" },
+  { labelEn: "Chiang Mai", labelTh: "เชียงใหม่", slug: "chiang-mai" },
+  { labelEn: "City Hall CM", labelTh: "ศูนย์ราชการ ชม.", slug: "@6817" },
+  { labelEn: "Yupparaj CM", labelTh: "ร.ร.ยุพราชฯ", slug: "@1822" },
+  { labelEn: "Chiang Rai", labelTh: "เชียงราย", slug: "chiang-rai" },
+  { labelEn: "Bangkok", labelTh: "กรุงเทพฯ", slug: "bangkok" },
+  { labelEn: "Phuket", labelTh: "ภูเก็ต", slug: "phuket" },
 ];
 
 function aqiBarColor(aqi: number): string {
-  if (aqi <= 50) return "#16a34a";
-  if (aqi <= 100) return "#ca8a04";
-  if (aqi <= 150) return "#ea580c";
-  if (aqi <= 200) return "#dc2626";
-  return "#7e22ce";
+  if (aqi <= 25) return "#58b0d5";
+  if (aqi <= 50) return "#39a775";
+  if (aqi <= 100) return "#dfb027";
+  if (aqi <= 150) return "#e9893e";
+  return "#d55d5f";
 }
 
 interface StationSearchResult {
@@ -58,6 +65,7 @@ export function UserContextAndAqiPanel({
   userId,
   showRawContext = false,
 }: Props) {
+  const { isThai, t } = useI18n();
   const userContext = useQuery(api.garminData.getUserContext, { userId });
   const aqiData = useQuery(api.airQuality.getPersonalizedAdvisory, { userId });
   const refreshAirQuality = useAction(api.airQuality.refreshAirQuality);
@@ -66,9 +74,9 @@ export function UserContextAndAqiPanel({
   const [locationInput, setLocationInput] = useState("chiang-mai");
   const [loadingAqi, setLoadingAqi] = useState(false);
   const [searching, setSearching] = useState(false);
-  const [searchResults, setSearchResults] = useState<StationSearchResult[] | null>(
-    null,
-  );
+  const [searchResults, setSearchResults] = useState<
+    StationSearchResult[] | null
+  >(null);
   const [aqiError, setAqiError] = useState<string | null>(null);
   const autoFetchedRef = useRef(false);
 
@@ -98,7 +106,12 @@ export function UserContextAndAqiPanel({
     try {
       await refreshAirQuality({ userId, location: city });
     } catch (err) {
-      setAqiError(extractErrorMessage(err, "Failed to fetch AQICN feed."));
+      setAqiError(
+        extractErrorMessage(
+          err,
+          t("Failed to fetch AQICN feed.", "ดึงข้อมูลจาก AQICN ไม่สำเร็จ"),
+        ),
+      );
     } finally {
       setLoadingAqi(false);
     }
@@ -113,7 +126,9 @@ export function UserContextAndAqiPanel({
       setSearchResults(res.stations);
     } catch (err) {
       setAqiError(
-        err instanceof Error ? err.message : "Station search failed.",
+        err instanceof Error
+          ? err.message
+          : t("Station search failed.", "ค้นหาสถานีไม่สำเร็จ"),
       );
     } finally {
       setSearching(false);
@@ -122,7 +137,12 @@ export function UserContextAndAqiPanel({
 
   const handleUseGeolocation = () => {
     if (!navigator.geolocation) {
-      setAqiError("Browser geolocation is not available.");
+      setAqiError(
+        t(
+          "Browser geolocation is not available.",
+          "เบราว์เซอร์ไม่รองรับการระบุตำแหน่ง GPS",
+        ),
+      );
       return;
     }
     setLoadingAqi(true);
@@ -136,14 +156,24 @@ export function UserContextAndAqiPanel({
             lng: pos.coords.longitude,
           });
         } catch (err) {
-          setAqiError(extractErrorMessage(err, "Failed to fetch geo AQI."));
+          setAqiError(
+            extractErrorMessage(
+              err,
+              t("Failed to fetch geo AQI.", "ดึงค่าฝุ่นจากพิกัด GPS ไม่สำเร็จ"),
+            ),
+          );
         } finally {
           setLoadingAqi(false);
         }
       },
       () => {
         setLoadingAqi(false);
-        setAqiError("Location permission denied; enter a city slug instead.");
+        setAqiError(
+          t(
+            "Location permission denied; enter a city slug instead.",
+            "ไม่ได้รับสิทธิ์เข้าถึงตำแหน่ง กรุณาพิมพ์ชื่อเมืองหรือรหัสสถานีแทน",
+          ),
+        );
       },
     );
   };
@@ -167,13 +197,19 @@ export function UserContextAndAqiPanel({
       <article className="card">
         <div className="section-header" style={{ marginBottom: 12 }}>
           <div>
-            <p className="section-kicker">Live Air Quality · aqicn.org/api</p>
-            <h2 className="section-title">Chiang Mai &amp; Global AQI Monitor</h2>
+            <p className="section-kicker">
+              {t("Live Air Quality · aqicn.org/api", "คุณภาพอากาศสด · aqicn.org/api")}
+            </p>
+            <h2 className="section-title">
+              {t("Chiang Mai & Global AQI Monitor", "สถานีตรวจวัดเชียงใหม่และทั่วไทย")}
+            </h2>
           </div>
           <span
             className={`pill ${aqicnConfigured ? "pill-good" : "pill-warn"}`}
           >
-            {aqicnConfigured ? "AQICN Live" : "AQICN_TOKEN Required"}
+            {aqicnConfigured
+              ? t("AQICN Live", "AQICN สด")
+              : t("AQICN_TOKEN Required", "ต้องตั้งค่า AQICN_TOKEN")}
           </span>
         </div>
 
@@ -187,7 +223,7 @@ export function UserContextAndAqiPanel({
               disabled={loadingAqi}
               onClick={() => void handleFetchCity(preset.slug)}
             >
-              {preset.label}
+              {isThai ? preset.labelTh : preset.labelEn}
             </button>
           ))}
         </div>
@@ -205,8 +241,11 @@ export function UserContextAndAqiPanel({
             className="text-input"
             value={locationInput}
             onChange={(e) => setLocationInput(e.target.value)}
-            placeholder="City or station (e.g. chiang-mai, bangkok, @6817)"
-            aria-label="AQICN city or station"
+            placeholder={t(
+              "City or station (e.g. chiang-mai, bangkok, @6817)",
+              "ชื่อเมืองหรือสถานี (เช่น chiang-mai, bangkok, @6817)",
+            )}
+            aria-label={t("AQICN city or station", "เมืองหรือสถานี AQICN")}
             disabled={!aqicnConfigured}
           />
           <button
@@ -214,25 +253,25 @@ export function UserContextAndAqiPanel({
             className="btn btn-primary btn-sm"
             disabled={loadingAqi || !aqicnConfigured}
           >
-            <RefreshCw size={14} />
-            {loadingAqi ? "Fetching..." : "Load"}
+            <RefreshCw size={14} className={loadingAqi ? "spin" : ""} />
+            {loadingAqi ? t("Fetching...", "กำลังโหลด...") : t("Load", "ดึงข้อมูล")}
           </button>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={() => void handleSearchStations()}
             disabled={searching || loadingAqi}
-            title="Search nearby AQICN stations"
+            title={t("Search nearby AQICN stations", "ค้นหาสถานี AQICN ใกล้เคียง")}
           >
             <Search size={14} />
-            {searching ? "..." : "Find Stations"}
+            {searching ? "..." : t("Find Stations", "ค้นหาสถานี")}
           </button>
           <button
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={handleUseGeolocation}
             disabled={loadingAqi || !aqicnConfigured}
-            title="Use browser GPS coordinates"
+            title={t("Use browser GPS coordinates", "ใช้พิกัด GPS ปัจจุบัน")}
           >
             <Compass size={14} />
             GPS
@@ -251,19 +290,21 @@ export function UserContextAndAqiPanel({
               }}
             >
               <span className="meta-label">
-                Matching Live Stations ({searchResults.length})
+                {t("Matching Live Stations", "สถานีสดที่พบ")} ({searchResults.length})
               </span>
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                style={{ padding: "2px 8px", fontSize: 11 }}
+                style={{ padding: "4px 10px", fontSize: 12, minHeight: 34 }}
                 onClick={() => setSearchResults(null)}
               >
-                Close
+                {t("Close", "ปิด")}
               </button>
             </div>
             {searchResults.length === 0 ? (
-              <div className="sidebar-sub">No matching stations found.</div>
+              <div className="sidebar-sub">
+                {t("No matching stations found.", "ไม่พบสถานีที่ตรงกัน")}
+              </div>
             ) : (
               <div className="station-list">
                 {searchResults.slice(0, 6).map((st) => (
@@ -281,11 +322,13 @@ export function UserContextAndAqiPanel({
                           st.aqi !== null ? aqiBarColor(st.aqi) : "#94a3b8",
                         color: "#fff",
                         borderColor: "transparent",
-                        padding: "2px 8px",
+                        padding: "3px 9px",
                         fontSize: 11.5,
                       }}
                     >
-                      {st.aqi !== null ? `AQI ${st.aqi}` : "Offline"}
+                      {st.aqi !== null
+                        ? `AQI ${st.aqi}`
+                        : t("Offline", "ออฟไลน์")}
                     </span>
                   </button>
                 ))}
@@ -297,8 +340,10 @@ export function UserContextAndAqiPanel({
         {aqiData !== undefined && !aqicnConfigured && (
           <div className="banner banner-warn" style={{ marginBottom: 12 }}>
             <div>
-              <strong>Real AQICN token required:</strong> get a free API token
-              at{" "}
+              <strong>
+                {t("Real AQICN token required:", "ต้องตั้งค่า AQICN Token:")}
+              </strong>{" "}
+              {t("Get a free API token at", "รับโทเคนฟรีได้ที่")}{" "}
               <a
                 href="https://aqicn.org/data-platform/token/"
                 target="_blank"
@@ -306,7 +351,7 @@ export function UserContextAndAqiPanel({
               >
                 aqicn.org/data-platform/token
               </a>{" "}
-              and configure it with{" "}
+              {t("and set it via", "แล้วตั้งค่าด้วย")}{" "}
               <code>npx convex env set AQICN_TOKEN &apos;&lt;token&gt;&apos;</code>
               .
             </div>
@@ -341,15 +386,15 @@ export function UserContextAndAqiPanel({
                   <MapPin size={15} color="#0f766e" style={{ flexShrink: 0 }} />
                   <span>{reading.stationName}</span>
                 </div>
-                <div style={{ fontSize: 13, color: "var(--text-muted)" }}>
-                  {advisory.aqiLevel}
+                <div style={{ fontSize: 13, color: "var(--muted)" }}>
+                  {translateAqiLevel(advisory.aqiLevel, isThai)}
                   {reading.dominantPollutant
-                    ? ` · Dominant: ${reading.dominantPollutant.toUpperCase()}`
+                    ? ` · ${t("Dominant", "สารหลัก")}: ${reading.dominantPollutant.toUpperCase()}`
                     : ""}
                 </div>
                 {reading.measuredAt && (
-                  <div style={{ fontSize: 11.5, color: "var(--text-soft)" }}>
-                    Station time: {reading.measuredAt}
+                  <div style={{ fontSize: 11.5, color: "var(--muted)" }}>
+                    {t("Station time:", "เวลาสถานี:")} {reading.measuredAt}
                   </div>
                 )}
               </div>
@@ -378,18 +423,21 @@ export function UserContextAndAqiPanel({
               )}
               {reading.temperatureC !== undefined && (
                 <span className="chip">
-                  Temp: <strong>{reading.temperatureC}°C</strong>
+                  {t("Temp", "อุณหภูมิ")}: <strong>{reading.temperatureC}°C</strong>
                 </span>
               )}
               {reading.humidityPct !== undefined && (
                 <span className="chip">
-                  Humidity: <strong>{reading.humidityPct}%</strong>
+                  {t("Humidity", "ความชื้น")}: <strong>{reading.humidityPct}%</strong>
                 </span>
               )}
               {reading.windMs !== undefined && (
                 <span className="chip">
-                  <Wind size={11} style={{ verticalAlign: "-1px", marginRight: 3 }} />
-                  Wind: <strong>{reading.windMs} m/s</strong>
+                  <Wind
+                    size={11}
+                    style={{ verticalAlign: "-1px", marginRight: 3 }}
+                  />
+                  {t("Wind", "ลม")}: <strong>{reading.windMs} m/s</strong>
                 </span>
               )}
             </div>
@@ -398,7 +446,10 @@ export function UserContextAndAqiPanel({
             {forecast.length > 0 && (
               <div className="forecast-box">
                 <div className="meta-label" style={{ marginBottom: 8 }}>
-                  Multi-Day PM2.5 Forecast (Daily Avg &amp; Peak AQI)
+                  {t(
+                    "Multi-Day PM2.5 Forecast (Daily Avg & Peak AQI)",
+                    "พยากรณ์ค่า PM2.5 ล่วงหน้า (เฉลี่ยและสูงสุดต่อวัน)",
+                  )}
                 </div>
                 <div className="forecast-bars">
                   {forecast.map((day) => {
@@ -479,7 +530,7 @@ export function UserContextAndAqiPanel({
 
             {reading.attributions.length > 0 && (
               <div className="attribution-row">
-                <span>Data sources:</span>
+                <span>{t("Data sources:", "แหล่งข้อมูล:")}</span>
                 {reading.attributions.map((attr, idx) => (
                   <span key={idx}>
                     <a href={attr.url} target="_blank" rel="noreferrer">
@@ -494,10 +545,19 @@ export function UserContextAndAqiPanel({
         ) : (
           <div className="empty-state">
             {!aqicnConfigured
-              ? "Configure AQICN_TOKEN in Convex to pull live air-quality station readings."
+              ? t(
+                  "Configure AQICN_TOKEN in Convex to pull live air-quality station readings.",
+                  "ตั้งค่า AQICN_TOKEN ใน Convex เพื่อดึงข้อมูลสถานีคุณภาพอากาศสด",
+                )
               : loadingAqi
-                ? "Fetching live air quality from aqicn.org/api..."
-                : "Click Load to pull live station data from aqicn.org/api."}
+                ? t(
+                    "Fetching live air quality from aqicn.org/api...",
+                    "กำลังดึงค่าคุณภาพอากาศสดจาก aqicn.org/api...",
+                  )
+                : t(
+                    "Click Load to pull live station data from aqicn.org/api.",
+                    "กดปุ่ม ดึงข้อมูล เพื่อรับค่าฝุ่นสดจาก aqicn.org/api",
+                  )}
           </div>
         )}
       </article>
@@ -506,12 +566,17 @@ export function UserContextAndAqiPanel({
       <article className="card">
         <div className="section-header" style={{ marginBottom: 12 }}>
           <div>
-            <p className="section-kicker">Adaptive Physiological Threshold</p>
-            <h2 className="section-title">Garmin &amp; Health Context</h2>
+            <p className="section-kicker">
+              {t("Adaptive Physiological Threshold", "เกณฑ์เตือนภัยเฉพาะบุคคล")}
+            </p>
+            <h2 className="section-title">
+              {t("Garmin & Health Context", "บริบทสุขภาพและ Garmin")}
+            </h2>
           </div>
           {userContext && (
             <span className={sensitivityClass}>
-              Sensitivity: {userContext.cardiopulmonarySensitivity}
+              {t("Sensitivity:", "ความไว:")}{" "}
+              {translateSensitivity(userContext.cardiopulmonarySensitivity, isThai)}
             </span>
           )}
         </div>
@@ -522,16 +587,16 @@ export function UserContextAndAqiPanel({
               style={{
                 margin: "0 0 12px",
                 fontSize: 14,
-                color: "var(--text)",
+                color: "var(--navy)",
                 fontWeight: 500,
               }}
             >
-              {userContext.summaryText}
+              {translateGarminContextSummary(userContext.summaryText, isThai)}
             </p>
 
             <div className="chip-grid" style={{ marginBottom: 12 }}>
               <span className="chip">
-                Alert threshold:{" "}
+                {t("Alert threshold:", "เกณฑ์แจ้งเตือน:")}{" "}
                 <strong>
                   AQI &gt; {userContext.recommendedAqiAlertThreshold}
                 </strong>
@@ -550,10 +615,12 @@ export function UserContextAndAqiPanel({
                 SpO2: <strong>{userContext.spo2AvgPct ?? "—"}%</strong>
               </span>
               <span className="chip">
-                Resp: <strong>{userContext.respirationAvgBpm ?? "—"} brpm</strong>
+                {t("Resp", "การหายใจ")}:{" "}
+                <strong>{userContext.respirationAvgBpm ?? "—"} brpm</strong>
               </span>
               <span className="chip">
-                Stress: <strong>{userContext.stressAvg ?? "—"}/100</strong>
+                {t("Stress", "ความเครียด")}:{" "}
+                <strong>{userContext.stressAvg ?? "—"}/100</strong>
               </span>
               <span className="chip">
                 Body Battery:{" "}
@@ -564,11 +631,14 @@ export function UserContextAndAqiPanel({
             {userContext.sensitivityReasons.length > 0 && (
               <div>
                 <div className="meta-label">
-                  Active physiological &amp; profile signals
+                  {t(
+                    "Active physiological & profile signals",
+                    "สัญญาณสุขภาพและโปรไฟล์ที่ใช้คำนวณเกณฑ์",
+                  )}
                 </div>
                 <ul className="reason-list">
                   {userContext.sensitivityReasons.map((reason, idx) => (
-                    <li key={idx}>{reason}</li>
+                    <li key={idx}>{translateGarminReason(reason, isThai)}</li>
                   ))}
                 </ul>
               </div>
@@ -577,7 +647,10 @@ export function UserContextAndAqiPanel({
             {showRawContext && (
               <details style={{ marginTop: 14 }}>
                 <summary>
-                  Inspect raw api.garminData.getUserContext payload
+                  {t(
+                    "Inspect raw api.garminData.getUserContext payload",
+                    "ดูข้อมูลดิบจาก api.garminData.getUserContext",
+                  )}
                 </summary>
                 <pre className="code-block">
                   {JSON.stringify(userContext, null, 2)}
@@ -586,7 +659,9 @@ export function UserContextAndAqiPanel({
             )}
           </>
         ) : (
-          <div className="empty-state">Loading user context...</div>
+          <div className="empty-state">
+            {t("Loading user context...", "กำลังโหลดบริบทสุขภาพ...")}
+          </div>
         )}
       </article>
     </section>

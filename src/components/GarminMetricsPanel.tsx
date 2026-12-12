@@ -7,6 +7,7 @@ import {
   Moon,
   Wind,
 } from "lucide-react";
+import { useI18n } from "../lib/i18n";
 
 interface DashboardLatest {
   daily: {
@@ -59,7 +60,11 @@ interface DashboardLatest {
 }
 
 interface Props {
-  connectionStatus?: "connected" | "disconnected" | "deregistered" | "needs_reauth";
+  connectionStatus?:
+    | "connected"
+    | "disconnected"
+    | "deregistered"
+    | "needs_reauth";
   latest: DashboardLatest;
   history: {
     hrvs: Array<{ calendarDate: string; lastNightAvgMs?: number }>;
@@ -77,11 +82,11 @@ function fmtNum(n?: number | null, fallback = "—"): string {
   return n !== undefined && n !== null ? String(n) : fallback;
 }
 
-function fmtHours(sec?: number): string {
+function fmtHours(sec?: number, isThai = false): string {
   if (!sec) return "—";
   const hours = Math.floor(sec / 3600);
   const mins = Math.round((sec % 3600) / 60);
-  return `${hours}h ${mins}m`;
+  return isThai ? `${hours} ชม. ${mins} น.` : `${hours}h ${mins}m`;
 }
 
 export function GarminMetricsPanel({
@@ -90,6 +95,8 @@ export function GarminMetricsPanel({
   history,
   userContext,
 }: Props) {
+  const { isThai, t } = useI18n();
+
   const hasAnyMetric = Boolean(
     latest.daily ||
       latest.hrv ||
@@ -104,15 +111,25 @@ export function GarminMetricsPanel({
       <section className="card">
         <div className="section-header" style={{ marginBottom: 10 }}>
           <div>
-            <p className="section-kicker">Reactive Biometrics</p>
-            <h2 className="section-title">Latest Garmin Health Metrics</h2>
+            <p className="section-kicker">
+              {t("Reactive Biometrics", "ค่าชีวมิติเรียลไทม์")}
+            </p>
+            <h2 className="section-title">
+              {t("Latest Garmin Health Metrics", "ค่าสุขภาพล่าสุดจาก Garmin")}
+            </h2>
           </div>
         </div>
         <div className="empty-state">
           {connectionStatus === "deregistered" ||
           connectionStatus === "disconnected"
-            ? "Garmin is disconnected. Reconnect your Garmin above to resume live wellness syncing."
-            : "No Garmin wellness summaries ingested yet. Connect your Garmin above to stream daily summaries, HRV, SpO2, respiration, stress, and sleep in real time."}
+            ? t(
+                "Garmin is disconnected. Reconnect your Garmin in the Garmin tab to resume live wellness syncing.",
+                "ยกเลิกการเชื่อมต่อ Garmin แล้ว เชื่อมต่อใหม่ในแท็บ Garmin เพื่อซิงก์ข้อมูลสุขภาพสดอีกครั้ง",
+              )
+            : t(
+                "No Garmin wellness summaries ingested yet. Connect your Garmin to stream daily summaries, HRV, SpO2, respiration, stress, and sleep in real time.",
+                "ยังไม่มีข้อมูลสุขภาพจาก Garmin เชื่อมต่อบัญชี Garmin เพื่อรับค่า RHR, HRV, SpO2, การหายใจ, ความเครียด และการนอนแบบเรียลไทม์",
+              )}
         </div>
       </section>
     );
@@ -141,6 +158,15 @@ export function GarminMetricsPanel({
         ? "pill pill-good"
         : "pill";
 
+  const hrvTrendLabel =
+    userContext.hrvTrend === "insufficient_data"
+      ? t("Collecting", "กำลังเก็บข้อมูล")
+      : userContext.hrvTrend === "declining"
+        ? t("Declining", "ลดลง")
+        : userContext.hrvTrend === "improving"
+          ? t("Improving", "ดีขึ้น")
+          : t("Stable", "คงที่");
+
   const spo2Value =
     latest.pulseOx?.latestSpo2 ??
     latest.pulseOx?.averageSpo2 ??
@@ -156,11 +182,15 @@ export function GarminMetricsPanel({
     <section>
       <div className="section-header" style={{ marginBottom: 12 }}>
         <div>
-          <p className="section-kicker">Reactive Convex Query</p>
-          <h2 className="section-title">Latest Garmin Health Metrics</h2>
+          <p className="section-kicker">
+            {t("Reactive Convex Query", "อัปเดตสดจาก Convex")}
+          </p>
+          <h2 className="section-title">
+            {t("Latest Garmin Health Metrics", "ค่าสุขภาพล่าสุดจาก Garmin")}
+          </h2>
         </div>
         <span className="pill">
-          Latest summary date:{" "}
+          {t("Latest summary date:", "ข้อมูลล่าสุดวันที่:")}{" "}
           {latest.daily?.calendarDate ?? latest.hrv?.calendarDate ?? "—"}
         </span>
       </div>
@@ -169,7 +199,7 @@ export function GarminMetricsPanel({
         {/* Heart Rate */}
         <article className="metric-card">
           <div className="metric-head">
-            <span>Resting Heart Rate</span>
+            <span>{t("Resting Heart Rate", "ชีพจรขณะพัก (RHR)")}</span>
             <HeartPulse size={17} color="#0f766e" />
           </div>
           <div className="metric-value-row">
@@ -180,10 +210,11 @@ export function GarminMetricsPanel({
           </div>
           <div className="metric-sub">
             <span>
-              Baseline: {fmtNum(userContext.restingHrBaselineBpm)} bpm
+              {t("Baseline:", "ค่าฐาน:")}{" "}
+              {fmtNum(userContext.restingHrBaselineBpm)} bpm
             </span>
             <span>
-              Range: {fmtNum(latest.daily?.minHeartRateBpm)}–
+              {t("Range:", "ช่วง:")} {fmtNum(latest.daily?.minHeartRateBpm)}–
               {fmtNum(latest.daily?.maxHeartRateBpm)}
             </span>
           </div>
@@ -192,7 +223,7 @@ export function GarminMetricsPanel({
         {/* HRV */}
         <article className="metric-card">
           <div className="metric-head">
-            <span>Overnight HRV (RMSSD)</span>
+            <span>{t("Overnight HRV (RMSSD)", "ค่า HRV ช่วงกลางคืน")}</span>
             <Activity size={17} color="#0f766e" />
           </div>
           <div
@@ -206,15 +237,17 @@ export function GarminMetricsPanel({
               <span className="metric-unit">ms</span>
             </div>
             <span className={hrvPillClass}>
-              {userContext.hrvTrend === "insufficient_data"
-                ? "Collecting"
-                : userContext.hrvDeltaPct !== null
-                  ? `${userContext.hrvTrend} (${userContext.hrvDeltaPct > 0 ? "+" : ""}${userContext.hrvDeltaPct}%)`
-                  : userContext.hrvTrend}
+              {userContext.hrvDeltaPct !== null &&
+              userContext.hrvTrend !== "insufficient_data"
+                ? `${hrvTrendLabel} (${userContext.hrvDeltaPct > 0 ? "+" : ""}${userContext.hrvDeltaPct}%)`
+                : hrvTrendLabel}
             </span>
           </div>
           {hrvBars.length > 0 && (
-            <div className="spark-bars" aria-label="Recent HRV history">
+            <div
+              className="spark-bars"
+              aria-label={t("Recent HRV history", "ประวัติ HRV ล่าสุด")}
+            >
               {hrvBars.map((bar, idx) => (
                 <div className="spark-bar-col" key={`${bar.date}-${idx}`}>
                   <div
@@ -234,7 +267,7 @@ export function GarminMetricsPanel({
         {/* SpO2 */}
         <article className="metric-card">
           <div className="metric-head">
-            <span>SpO2 / Pulse Ox</span>
+            <span>{t("SpO2 / Pulse Ox", "ออกซิเจนในเลือด (SpO2)")}</span>
             <Droplets size={17} color={spo2Low ? "#b91c1c" : "#0f766e"} />
           </div>
           <div
@@ -246,21 +279,25 @@ export function GarminMetricsPanel({
               <span className="metric-unit">%</span>
             </div>
             {spo2Low ? (
-              <span className="pill pill-danger">Low dip</span>
+              <span className="pill pill-danger">{t("Low dip", "ลดต่ำ")}</span>
             ) : (
-              <span className="pill pill-good">Normal</span>
+              <span className="pill pill-good">{t("Normal", "ปกติ")}</span>
             )}
           </div>
           <div className="metric-sub">
-            <span>Avg: {fmtNum(latest.pulseOx?.averageSpo2)}%</span>
-            <span>Min: {fmtNum(latest.pulseOx?.minSpo2)}%</span>
+            <span>
+              {t("Avg:", "เฉลี่ย:")} {fmtNum(latest.pulseOx?.averageSpo2)}%
+            </span>
+            <span>
+              {t("Min:", "ต่ำสุด:")} {fmtNum(latest.pulseOx?.minSpo2)}%
+            </span>
           </div>
         </article>
 
         {/* Respiration */}
         <article className="metric-card">
           <div className="metric-head">
-            <span>Respiration Rate</span>
+            <span>{t("Respiration Rate", "อัตราการหายใจ")}</span>
             <Wind size={17} color="#0f766e" />
           </div>
           <div className="metric-value-row">
@@ -271,10 +308,12 @@ export function GarminMetricsPanel({
           </div>
           <div className="metric-sub">
             <span>
-              Sleep avg: {fmtNum(latest.sleep?.averageSleepRespiration)} brpm
+              {t("Sleep avg:", "ขณะหลับ:")}{" "}
+              {fmtNum(latest.sleep?.averageSleepRespiration)} brpm
             </span>
             <span>
-              Range: {fmtNum(latest.respiration?.minBreathsPerMin)}–
+              {t("Range:", "ช่วง:")}{" "}
+              {fmtNum(latest.respiration?.minBreathsPerMin)}–
               {fmtNum(latest.respiration?.maxBreathsPerMin)}
             </span>
           </div>
@@ -283,7 +322,7 @@ export function GarminMetricsPanel({
         {/* Stress & Body Battery */}
         <article className="metric-card">
           <div className="metric-head">
-            <span>Stress & Body Battery</span>
+            <span>{t("Stress & Body Battery", "ความเครียด & Body Battery")}</span>
             <Gauge size={17} color="#0f766e" />
           </div>
           <div
@@ -306,14 +345,17 @@ export function GarminMetricsPanel({
             <span>
               Body Battery: {fmtNum(latest.stress?.bodyBatteryLatest)} / 100
             </span>
-            <span>Max stress: {fmtNum(latest.stress?.maxStressLevel)}</span>
+            <span>
+              {t("Max stress:", "สูงสุด:")}{" "}
+              {fmtNum(latest.stress?.maxStressLevel)}
+            </span>
           </div>
         </article>
 
         {/* Sleep & Daily Steps */}
         <article className="metric-card">
           <div className="metric-head">
-            <span>Sleep & Daily Activity</span>
+            <span>{t("Sleep & Daily Activity", "การนอนหลับและก้าวเดิน")}</span>
             <Moon size={17} color="#0f766e" />
           </div>
           <div
@@ -322,21 +364,24 @@ export function GarminMetricsPanel({
           >
             <div>
               <span className="metric-value">
-                {fmtHours(sleep?.durationInSeconds)}
+                {fmtHours(sleep?.durationInSeconds, isThai)}
               </span>
             </div>
             {sleep?.sleepScore !== undefined && (
               <span
                 className={`pill ${sleep.sleepScore < 65 ? "pill-warn" : "pill-good"}`}
               >
-                Score {sleep.sleepScore}
+                {t("Score", "คะแนน")} {sleep.sleepScore}
               </span>
             )}
           </div>
           {totalStageSec > 0 && (
             <div
               className="sleep-stage-bar"
-              title="Sleep stages: Deep / REM / Light / Awake"
+              title={t(
+                "Sleep stages: Deep / REM / Light / Awake",
+                "ระยะการนอน: หลับลึก / REM / หลับตื้น / ตื่น",
+              )}
             >
               <div
                 className="stage-deep"
@@ -365,13 +410,18 @@ export function GarminMetricsPanel({
             </div>
           )}
           <div className="metric-sub">
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+            <span
+              style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+            >
               <Footprints size={13} />
               {latest.daily?.steps !== undefined
-                ? `${latest.daily.steps.toLocaleString()} steps`
-                : "— steps"}
+                ? `${latest.daily.steps.toLocaleString()} ${t("steps", "ก้าว")}`
+                : `— ${t("steps", "ก้าว")}`}
             </span>
-            <span>{fmtNum(latest.daily?.activeKilocalories)} active kcal</span>
+            <span>
+              {fmtNum(latest.daily?.activeKilocalories)}{" "}
+              {t("active kcal", "กิโลแคลอรี")}
+            </span>
           </div>
         </article>
       </div>

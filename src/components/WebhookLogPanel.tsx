@@ -1,4 +1,5 @@
 import { Webhook } from "lucide-react";
+import { useI18n } from "../lib/i18n";
 
 interface WebhookEvent {
   _id: string;
@@ -32,49 +33,64 @@ interface Props {
   config: IntegrationConfig | undefined;
 }
 
-function fmtTimestamp(ts: number): string {
-  return new Date(ts).toLocaleTimeString(undefined, {
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  });
-}
-
 export function WebhookLogPanel({ events, config }: Props) {
+  const { isThai, t } = useI18n();
+
+  const fmtTimestamp = (ts: number): string =>
+    new Date(ts).toLocaleTimeString(isThai ? "th-TH" : "en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+
   return (
     <section className="card">
       <div className="section-header" style={{ marginBottom: 12 }}>
         <div>
-          <p className="section-kicker">Garmin Ingestion Audit Log</p>
-          <h2 className="section-title">Recent Garmin Sync &amp; Webhook Events</h2>
+          <p className="section-kicker">
+            {t("Garmin Ingestion Audit Log", "บันทึกการซิงก์และ Webhook ของ Garmin")}
+          </p>
+          <h2 className="section-title">
+            {t(
+              "Recent Garmin Sync & Webhook Events",
+              "เหตุการณ์การซิงก์ Garmin และ Webhook ล่าสุด",
+            )}
+          </h2>
           <p className="section-desc">
-            Logs every real Garmin Personal API sync and every Garmin Connect
-            Push/Ping/Deregistration webhook received at{" "}
-            <code>POST /api/garmin/webhooks</code>.
+            {t(
+              "Logs every real Garmin Personal API sync and every Garmin Connect Push/Ping/Deregistration webhook received at POST /api/garmin/webhooks.",
+              "บันทึกการซิงก์ Garmin Personal API จริงทุกครั้งและทุก Webhook ที่ส่งมายัง POST /api/garmin/webhooks",
+            )}
           </p>
         </div>
         <span className="pill">
           <Webhook size={14} />
-          {events.length} recent event{events.length === 1 ? "" : "s"}
+          {events.length}{" "}
+          {isThai
+            ? "รายการล่าสุด"
+            : `recent event${events.length === 1 ? "" : "s"}`}
         </span>
       </div>
 
       {events.length === 0 ? (
         <div className="empty-state">
-          No Garmin syncs or webhook deliveries recorded yet for this user.
+          {t(
+            "No Garmin syncs or webhook deliveries recorded yet for this user.",
+            "ยังไม่มีประวัติการซิงก์ Garmin หรือ Webhook สำหรับบัญชีนี้",
+          )}
         </div>
       ) : (
         <div className="table-wrap">
           <table className="log-table">
             <thead>
               <tr>
-                <th>Time</th>
-                <th>Type</th>
-                <th>Summary</th>
-                <th>Items</th>
-                <th>Source</th>
-                <th>Status</th>
-                <th>Detail</th>
+                <th>{t("Time", "เวลา")}</th>
+                <th>{t("Type", "ประเภท")}</th>
+                <th>{t("Summary", "ชุดข้อมูล")}</th>
+                <th>{t("Items", "จำนวน")}</th>
+                <th>{t("Source", "แหล่งที่มา")}</th>
+                <th>{t("Status", "สถานะ")}</th>
+                <th>{t("Detail", "รายละเอียด")}</th>
               </tr>
             </thead>
             <tbody>
@@ -102,9 +118,7 @@ export function WebhookLogPanel({ events, config }: Props) {
                       {ev.status}
                     </span>
                   </td>
-                  <td style={{ color: "var(--text-muted)" }}>
-                    {ev.detail ?? "—"}
-                  </td>
+                  <td style={{ color: "var(--muted)" }}>{ev.detail ?? "—"}</td>
                 </tr>
               ))}
             </tbody>
@@ -115,7 +129,10 @@ export function WebhookLogPanel({ events, config }: Props) {
       {config && (
         <details style={{ marginTop: 16 }}>
           <summary>
-            Garmin Developer Portal Endpoint URLs (this deployment)
+            {t(
+              "Garmin Developer Portal Endpoint URLs (this deployment)",
+              "URL ปลายทางสำหรับ Garmin Developer Portal (การติดตั้งนี้)",
+            )}
           </summary>
           <pre className="code-block">
             {[

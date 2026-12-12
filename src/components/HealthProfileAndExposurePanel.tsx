@@ -12,47 +12,53 @@ import {
   Wind,
 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
+import {
+  translateConditionId,
+  translateSeverity,
+  translateSymptomId,
+  useI18n,
+} from "../lib/i18n";
 
 interface Props {
   userId: string;
   onOpenAccountSetup?: () => void;
 }
 
-const CONDITIONS = [
-  { id: "asthma", label: "Asthma" },
-  { id: "allergic_rhinitis", label: "Allergic Rhinitis" },
-  { id: "sensitive_lungs", label: "Sensitive Airways" },
-  { id: "copd", label: "COPD" },
-  { id: "cardiovascular", label: "Cardiovascular" },
-  { id: "pregnancy", label: "Pregnancy" },
-  { id: "sinusitis", label: "Sinusitis" },
-  { id: "migraine", label: "Haze Migraines" },
-];
+const CONDITION_IDS = [
+  "asthma",
+  "allergic_rhinitis",
+  "sensitive_lungs",
+  "copd",
+  "cardiovascular",
+  "pregnancy",
+  "sinusitis",
+  "migraine",
+] as const;
 
 const ACTIVITIES = [
-  { id: "runner", label: "Runner" },
-  { id: "cyclist", label: "Cyclist" },
-  { id: "commuter", label: "Commuter" },
-  { id: "indoor_focused", label: "Mostly Indoors" },
-  { id: "general", label: "General Active" },
+  { id: "runner", labelEn: "Runner", labelTh: "นักวิ่ง" },
+  { id: "cyclist", labelEn: "Cyclist", labelTh: "ปั่นจักรยาน" },
+  { id: "commuter", labelEn: "Commuter", labelTh: "เดินทางไปทำงาน" },
+  { id: "indoor_focused", labelEn: "Mostly Indoors", labelTh: "อยู่ในอาคารเป็นหลัก" },
+  { id: "general", labelEn: "General Active", labelTh: "กิจกรรมทั่วไป" },
 ] as const;
 
 const MASKS = [
-  { id: "n95", label: "N95 (~88% cut)" },
-  { id: "kf94", label: "KF94 (~84% cut)" },
-  { id: "surgical", label: "Surgical (~45% cut)" },
-  { id: "none", label: "No Mask" },
+  { id: "n95", labelEn: "N95 (~88% cut)", labelTh: "N95 (ลด ~88%)" },
+  { id: "kf94", labelEn: "KF94 (~84% cut)", labelTh: "KF94 (ลด ~84%)" },
+  { id: "surgical", labelEn: "Surgical (~45% cut)", labelTh: "อนามัย (ลด ~45%)" },
+  { id: "none", labelEn: "No Mask", labelTh: "ไม่ใส่หน้ากาก" },
 ] as const;
 
-const SYMPTOMS = [
-  { id: "feeling_great", label: "Feeling Great" },
-  { id: "dry_throat", label: "Dry Throat" },
-  { id: "cough", label: "Cough" },
-  { id: "eye_irritation", label: "Eye Irritation" },
-  { id: "headache", label: "Headache" },
-  { id: "shortness_of_breath", label: "Shortness of Breath" },
-  { id: "fatigue", label: "Fatigue" },
-];
+const SYMPTOM_IDS = [
+  "feeling_great",
+  "dry_throat",
+  "cough",
+  "eye_irritation",
+  "headache",
+  "shortness_of_breath",
+  "fatigue",
+] as const;
 
 const SEVERITIES = ["none", "mild", "moderate", "severe"] as const;
 
@@ -60,6 +66,7 @@ export function HealthProfileAndExposurePanel({
   userId,
   onOpenAccountSetup,
 }: Props) {
+  const { isThai, t } = useI18n();
   const profileData = useQuery(api.profile.getProfileAndSymptoms, { userId });
   const aqiData = useQuery(api.airQuality.getPersonalizedAdvisory, { userId });
 
@@ -91,7 +98,12 @@ export function HealthProfileAndExposurePanel({
       ? profile.conditions.filter((c) => c !== condId)
       : [...profile.conditions, condId];
     await upsertProfile({ userId, conditions: next });
-    flashSaved("Health profile updated — AQI threshold recalculated.");
+    flashSaved(
+      t(
+        "Health profile updated — AQI threshold recalculated.",
+        "อัปเดตโปรไฟล์สุขภาพแล้ว — คำนวณเกณฑ์ AQI ใหม่เรียบร้อย",
+      ),
+    );
   };
 
   const toggleSymptomTag = (id: string) => {
@@ -123,7 +135,12 @@ export function HealthProfileAndExposurePanel({
         note: symptomNote.trim() || undefined,
       });
       setSymptomNote("");
-      flashSaved("Symptom check-in saved with live AQI & Garmin snapshot.");
+      flashSaved(
+        t(
+          "Symptom check-in saved with live AQI & Garmin snapshot.",
+          "บันทึกอาการพร้อมค่า AQI และ Garmin ณ เวลาปัจจุบันแล้ว",
+        ),
+      );
     } finally {
       setSavingSymptom(false);
     }
@@ -144,15 +161,24 @@ export function HealthProfileAndExposurePanel({
       <section className="card">
         <div className="section-header" style={{ marginBottom: 14 }}>
           <div>
-            <p className="section-kicker">WHO 24h Guideline Estimator</p>
-            <h2 className="section-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <p className="section-kicker">
+              {t("WHO 24h Guideline Estimator", "เครื่องคำนวณปริมาณรับฝุ่นตามเกณฑ์ WHO")}
+            </p>
+            <h2
+              className="section-title"
+              style={{ display: "flex", alignItems: "center", gap: 8 }}
+            >
               <Wind size={19} color="#0f766e" />
-              Daily PM2.5 Exposure &amp; Protection Calculator
+              {t(
+                "Daily PM2.5 Exposure & Protection Calculator",
+                "คำนวณปริมาณรับฝุ่น PM2.5 และการป้องกันรายวัน",
+              )}
             </h2>
             <p className="section-desc">
-              Estimates your effective inhaled PM2.5 combining live outdoor
-              PM2.5, your Garmin/profile outdoor minutes, home HEPA filtration,
-              and mask choice.
+              {t(
+                "Estimates your effective inhaled PM2.5 combining live outdoor PM2.5, your Garmin/profile outdoor minutes, home HEPA filtration, and mask choice.",
+                "ประเมินปริมาณฝุ่น PM2.5 ที่ร่างกายได้รับจริง โดยรวมค่าฝุ่นภายนอกสด เวลาอยู่กลางแจ้ง เครื่องฟอกอากาศ HEPA และชนิดหน้ากากที่คุณเลือก",
+              )}
             </p>
           </div>
           {exposure && (
@@ -165,7 +191,8 @@ export function HealthProfileAndExposurePanel({
                     : "pill-danger"
               }`}
             >
-              {exposure.whoMultiple}× WHO 24h limit (15 µg/m³)
+              {exposure.whoMultiple}×{" "}
+              {t("WHO 24h limit (15 µg/m³)", "เกณฑ์ WHO 24 ชม. (15 µg/m³)")}
             </span>
           )}
         </div>
@@ -174,46 +201,65 @@ export function HealthProfileAndExposurePanel({
           <div className="stack" style={{ gap: 16 }}>
             <div className="exposure-grid">
               <div className="exposure-stat">
-                <div className="meta-label">Outdoor PM2.5</div>
+                <div className="meta-label">
+                  {t("Outdoor PM2.5", "PM2.5 ภายนอก")}
+                </div>
                 <div className="exposure-num">
                   {exposure.outdoorPm25UgM3}{" "}
                   <span className="metric-unit">µg/m³</span>
                 </div>
-                <div className="sidebar-sub">Live ambient air</div>
+                <div className="sidebar-sub">
+                  {t("Live ambient air", "อากาศภายนอกปัจจุบัน")}
+                </div>
               </div>
 
               <div className="exposure-stat">
-                <div className="meta-label">Effective 24h Avg</div>
+                <div className="meta-label">
+                  {t("Effective 24h Avg", "ค่าเฉลี่ยรับจริง 24 ชม.")}
+                </div>
                 <div className="exposure-num">
                   {exposure.effectiveDailyAvgUgM3}{" "}
                   <span className="metric-unit">µg/m³</span>
                 </div>
                 <div className="sidebar-sub">
-                  With {profile.preferredMask.toUpperCase()} +{" "}
-                  {profile.hasAirPurifier ? "HEPA on" : "no HEPA"}
+                  {t("With", "เมื่อใช้")}{" "}
+                  {profile.preferredMask.toUpperCase()} +{" "}
+                  {profile.hasAirPurifier
+                    ? t("HEPA on", "เปิด HEPA")
+                    : t("no HEPA", "ไม่มี HEPA")}
                 </div>
               </div>
 
               <div className="exposure-stat">
-                <div className="meta-label">Estimated Dose</div>
+                <div className="meta-label">
+                  {t("Estimated Dose", "ปริมาณฝุ่นสะสม")}
+                </div>
                 <div className="exposure-num">
                   {exposure.protectedDailyUg}{" "}
-                  <span className="metric-unit">µg/day</span>
+                  <span className="metric-unit">
+                    {t("µg/day", "µg/วัน")}
+                  </span>
                 </div>
                 <div className="sidebar-sub">
-                  Unmasked: {exposure.unmaskedDailyUg} µg ·{" "}
-                  <strong>-{exposure.exposureReductionPct}%</strong> cut
+                  {t("Unmasked:", "ไม่ป้องกัน:")} {exposure.unmaskedDailyUg} µg ·{" "}
+                  <strong>-{exposure.exposureReductionPct}%</strong>{" "}
+                  {t("cut", "ลดลง")}
                 </div>
               </div>
 
               <div className="exposure-stat">
-                <div className="meta-label">Relative Load</div>
+                <div className="meta-label">
+                  {t("Relative Load", "เทียบเท่าการสูบบุหรี่")}
+                </div>
                 <div className="exposure-num">
                   ~{exposure.cigaretteEquivalent}{" "}
-                  <span className="metric-unit">cig eq.</span>
+                  <span className="metric-unit">
+                    {t("cig eq.", "มวน/วัน")}
+                  </span>
                 </div>
                 <div className="sidebar-sub">
-                  Based on {exposure.outdoorMinutesUsed} outdoor min/day
+                  {t("Based on", "คำนวณจาก")} {exposure.outdoorMinutesUsed}{" "}
+                  {t("outdoor min/day", "นาทีกลางแจ้ง/วัน")}
                 </div>
               </div>
             </div>
@@ -221,7 +267,7 @@ export function HealthProfileAndExposurePanel({
             <div className="exposure-controls">
               <div>
                 <div className="meta-label" style={{ marginBottom: 6 }}>
-                  Mask Protection
+                  {t("Mask Protection", "การป้องกันด้วยหน้ากาก")}
                 </div>
                 <div className="toggle-group">
                   {MASKS.map((m) => (
@@ -233,7 +279,7 @@ export function HealthProfileAndExposurePanel({
                         void upsertProfile({ userId, preferredMask: m.id })
                       }
                     >
-                      {m.label}
+                      {isThai ? m.labelTh : m.labelEn}
                     </button>
                   ))}
                 </div>
@@ -241,7 +287,7 @@ export function HealthProfileAndExposurePanel({
 
               <div>
                 <div className="meta-label" style={{ marginBottom: 6 }}>
-                  Indoor HEPA Air Purifier
+                  {t("Indoor HEPA Air Purifier", "เครื่องฟอกอากาศ HEPA ในบ้าน")}
                 </div>
                 <div className="toggle-group">
                   <button
@@ -252,7 +298,7 @@ export function HealthProfileAndExposurePanel({
                     }
                   >
                     <ShieldCheck size={13} />
-                    HEPA Purifier On
+                    {t("HEPA Purifier On", "เปิดเครื่องฟอก HEPA")}
                   </button>
                   <button
                     type="button"
@@ -261,14 +307,18 @@ export function HealthProfileAndExposurePanel({
                       void upsertProfile({ userId, hasAirPurifier: false })
                     }
                   >
-                    No Purifier
+                    {t("No Purifier", "ไม่มีเครื่องฟอก")}
                   </button>
                 </div>
               </div>
 
               <div>
                 <div className="meta-label" style={{ marginBottom: 6 }}>
-                  Planned Outdoor Time: <strong>{profile.outdoorMinutesPerDay} min/day</strong>
+                  {t("Planned Outdoor Time:", "เวลาที่อยู่กลางแจ้ง:")}{" "}
+                  <strong>
+                    {profile.outdoorMinutesPerDay}{" "}
+                    {t("min/day", "นาที/วัน")}
+                  </strong>
                 </div>
                 <input
                   type="range"
@@ -289,7 +339,10 @@ export function HealthProfileAndExposurePanel({
           </div>
         ) : (
           <div className="empty-state">
-            Refresh an AQICN station to calculate your live daily PM2.5 exposure.
+            {t(
+              "Refresh an AQICN station to calculate your live daily PM2.5 exposure.",
+              "โหลดข้อมูลสถานี AQICN เพื่อคำนวณปริมาณการรับฝุ่น PM2.5 รายวันของคุณ",
+            )}
           </div>
         )}
       </section>
@@ -299,10 +352,18 @@ export function HealthProfileAndExposurePanel({
         <article className="card">
           <div className="section-header" style={{ marginBottom: 14 }}>
             <div>
-              <p className="section-kicker">Account, Medical Record &amp; AI Context</p>
-              <h2 className="section-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <p className="section-kicker">
+                {t(
+                  "Account, Medical Record & AI Context",
+                  "บัญชี ประวัติการแพทย์ และบริบท AI",
+                )}
+              </p>
+              <h2
+                className="section-title"
+                style={{ display: "flex", alignItems: "center", gap: 8 }}
+              >
                 <HeartHandshake size={18} color="#0f766e" />
-                Health Profile &amp; Thresholds
+                {t("Health Profile & Thresholds", "โปรไฟล์สุขภาพและเกณฑ์แจ้งเตือน")}
               </h2>
             </div>
             {onOpenAccountSetup && (
@@ -312,7 +373,9 @@ export function HealthProfileAndExposurePanel({
                 onClick={onOpenAccountSetup}
               >
                 <Edit3 size={13} />
-                {profile?.displayName ? "Edit Medical Record" : "Create Account"}
+                {profile?.displayName
+                  ? t("Edit Medical Record", "แก้ไขประวัติสุขภาพ")
+                  : t("Create Account", "สร้างบัญชี")}
               </button>
             )}
           </div>
@@ -326,88 +389,123 @@ export function HealthProfileAndExposurePanel({
                     <UserCheck size={16} color="#0f766e" />
                     <strong>
                       {profile.displayName
-                        ? `${profile.displayName}${profile.age ? `, ${profile.age} yrs` : ""}`
-                        : "Account not set up yet"}
+                        ? `${profile.displayName}${profile.age ? `, ${profile.age} ${t("yrs", "ปี")}` : ""}`
+                        : t("Account not set up yet", "ยังไม่ได้ตั้งค่าบัญชีสุขภาพ")}
                     </strong>
                     {profile.biologicalSex &&
                       profile.biologicalSex !== "prefer_not_to_say" && (
-                        <span className="pill pill-info">{profile.biologicalSex}</span>
+                        <span className="pill pill-info">
+                          {profile.biologicalSex}
+                        </span>
                       )}
                   </div>
                   {profile.email && (
-                    <span className="muted" style={{ fontSize: 12 }}>
+                    <span className="da-muted" style={{ fontSize: 12 }}>
                       {profile.email}
                     </span>
                   )}
                 </div>
 
-                {(profile.medications ||
-                  profile.allergies ||
-                  profile.medicalNotes ||
-                  profile.fitnessGoals ||
-                  profile.dailyRoutineContext ||
-                  profile.aiCustomInstructions) ? (
+                {profile.medications ||
+                profile.allergies ||
+                profile.medicalNotes ||
+                profile.fitnessGoals ||
+                profile.dailyRoutineContext ||
+                profile.aiCustomInstructions ? (
                   <div className="account-summary-grid">
                     {profile.medications && (
                       <div>
-                        <span className="meta-label">Medications / Inhalers</span>
-                        <div className="account-summary-val">{profile.medications}</div>
+                        <span className="meta-label">
+                          {t("Medications / Inhalers", "ยาประจำ / ยาพ่น")}
+                        </span>
+                        <div className="account-summary-val">
+                          {profile.medications}
+                        </div>
                       </div>
                     )}
                     {profile.allergies && (
                       <div>
-                        <span className="meta-label">Allergies &amp; Triggers</span>
-                        <div className="account-summary-val">{profile.allergies}</div>
+                        <span className="meta-label">
+                          {t("Allergies & Triggers", "อาการแพ้และสิ่งกระตุ้น")}
+                        </span>
+                        <div className="account-summary-val">
+                          {profile.allergies}
+                        </div>
                       </div>
                     )}
                     {profile.medicalNotes && (
                       <div>
-                        <span className="meta-label">Medical Record / Notes</span>
-                        <div className="account-summary-val">{profile.medicalNotes}</div>
+                        <span className="meta-label">
+                          {t("Medical Record / Notes", "บันทึกแพทย์ / ประวัติสุขภาพ")}
+                        </span>
+                        <div className="account-summary-val">
+                          {profile.medicalNotes}
+                        </div>
                       </div>
                     )}
                     {profile.fitnessGoals && (
                       <div>
-                        <span className="meta-label">Fitness Goals &amp; Schedule</span>
-                        <div className="account-summary-val">{profile.fitnessGoals}</div>
+                        <span className="meta-label">
+                          {t("Fitness Goals & Schedule", "เป้าหมายและตารางออกกำลังกาย")}
+                        </span>
+                        <div className="account-summary-val">
+                          {profile.fitnessGoals}
+                        </div>
                       </div>
                     )}
                     {profile.dailyRoutineContext && (
                       <div>
-                        <span className="meta-label">Daily Routine &amp; Commute</span>
-                        <div className="account-summary-val">{profile.dailyRoutineContext}</div>
+                        <span className="meta-label">
+                          {t("Daily Routine & Commute", "กิจวัตรและการเดินทาง")}
+                        </span>
+                        <div className="account-summary-val">
+                          {profile.dailyRoutineContext}
+                        </div>
                       </div>
                     )}
                     {profile.aiCustomInstructions && (
                       <div>
-                        <span className="meta-label">Custom AI Instructions</span>
-                        <div className="account-summary-val">{profile.aiCustomInstructions}</div>
+                        <span className="meta-label">
+                          {t("Custom AI Instructions", "คำสั่งเฉพาะสำหรับ AI")}
+                        </span>
+                        <div className="account-summary-val">
+                          {profile.aiCustomInstructions}
+                        </div>
                       </div>
                     )}
                   </div>
                 ) : (
-                  <div className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>
-                    Add your age, medications, allergies, medical history, and daily routine so Gemini gives medically grounded, hyper-specific guidance.
+                  <div
+                    className="da-muted"
+                    style={{ fontSize: 12.5, marginTop: 6 }}
+                  >
+                    {t(
+                      "Add your age, medications, allergies, medical history, and daily routine so Gemini gives medically grounded, hyper-specific guidance.",
+                      "เพิ่มอายุ ยาประจำ อาการแพ้ ประวัติสุขภาพ และกิจวัตรประจำวัน เพื่อให้ Gemini AI ให้คำแนะนำที่แม่นยำเฉพาะบุคคลยิ่งขึ้น",
+                    )}
                   </div>
                 )}
               </div>
 
               <div>
                 <div className="meta-label" style={{ marginBottom: 6 }}>
-                  Respiratory / Health Sensitivity Factors
+                  {t(
+                    "Respiratory / Health Sensitivity Factors",
+                    "ปัจจัยความไวของระบบทางเดินหายใจและสุขภาพ",
+                  )}
                 </div>
                 <div className="toggle-group">
-                  {CONDITIONS.map((c) => {
-                    const active = profile.conditions.includes(c.id);
+                  {CONDITION_IDS.map((cid) => {
+                    const active = profile.conditions.includes(cid);
                     return (
                       <button
-                        key={c.id}
+                        key={cid}
                         type="button"
                         className={`toggle-chip ${active ? "toggle-chip-active" : ""}`}
-                        onClick={() => void toggleCondition(c.id)}
+                        onClick={() => void toggleCondition(cid)}
                       >
                         {active && <Check size={12} />}
-                        {c.label}
+                        {translateConditionId(cid, isThai)}
                       </button>
                     );
                   })}
@@ -416,7 +514,7 @@ export function HealthProfileAndExposurePanel({
 
               <div>
                 <div className="meta-label" style={{ marginBottom: 6 }}>
-                  Primary Outdoor Activity Style
+                  {t("Primary Outdoor Activity Style", "รูปแบบกิจกรรมกลางแจ้งหลัก")}
                 </div>
                 <div className="toggle-group">
                   {ACTIVITIES.map((act) => (
@@ -428,7 +526,7 @@ export function HealthProfileAndExposurePanel({
                         void upsertProfile({ userId, activityProfile: act.id })
                       }
                     >
-                      {act.label}
+                      {isThai ? act.labelTh : act.labelEn}
                     </button>
                   ))}
                 </div>
@@ -437,28 +535,28 @@ export function HealthProfileAndExposurePanel({
               <div className="two-col" style={{ gap: 12 }}>
                 <div>
                   <div className="meta-label" style={{ marginBottom: 6 }}>
-                    AI Coach Language
+                    {t("AI Coach Language", "ภาษาของโค้ช AI")}
                   </div>
                   <div className="toggle-group">
                     {(
                       [
-                        { id: "auto", label: "Auto EN/TH" },
+                        { id: "auto", label: t("Auto EN/TH", "อัตโนมัติ") },
                         { id: "en", label: "English" },
                         { id: "th", label: "ไทย" },
                       ] as const
-                    ).map((lang) => (
+                    ).map((langOpt) => (
                       <button
-                        key={lang.id}
+                        key={langOpt.id}
                         type="button"
-                        className={`toggle-chip ${profile.preferredLanguage === lang.id ? "toggle-chip-active" : ""}`}
+                        className={`toggle-chip ${profile.preferredLanguage === langOpt.id ? "toggle-chip-active" : ""}`}
                         onClick={() =>
                           void upsertProfile({
                             userId,
-                            preferredLanguage: lang.id,
+                            preferredLanguage: langOpt.id,
                           })
                         }
                       >
-                        {lang.label}
+                        {langOpt.label}
                       </button>
                     ))}
                   </div>
@@ -466,11 +564,11 @@ export function HealthProfileAndExposurePanel({
 
                 <div>
                   <div className="meta-label" style={{ marginBottom: 6 }}>
-                    Custom Max AQI Alert Ceiling
+                    {t("Custom Max AQI Alert Ceiling", "เพดานแจ้งเตือน AQI สูงสุด")}
                   </div>
                   <div className="toggle-group">
                     {[
-                      { val: null, label: "Auto" },
+                      { val: null, label: t("Auto", "อัตโนมัติ") },
                       { val: 50, label: "50" },
                       { val: 75, label: "75" },
                       { val: 100, label: "100" },
@@ -498,7 +596,9 @@ export function HealthProfileAndExposurePanel({
               </div>
             </div>
           ) : (
-            <div className="empty-state">Loading health profile...</div>
+            <div className="empty-state">
+              {t("Loading health profile...", "กำลังโหลดโปรไฟล์สุขภาพ...")}
+            </div>
           )}
         </article>
 
@@ -506,10 +606,15 @@ export function HealthProfileAndExposurePanel({
         <article className="card">
           <div className="section-header" style={{ marginBottom: 14 }}>
             <div>
-              <p className="section-kicker">Airway &amp; Haze Journal</p>
-              <h2 className="section-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              <p className="section-kicker">
+                {t("Airway & Haze Journal", "บันทึกอาการและผลกระทบจากฝุ่น")}
+              </p>
+              <h2
+                className="section-title"
+                style={{ display: "flex", alignItems: "center", gap: 8 }}
+              >
                 <Stethoscope size={18} color="#0f766e" />
-                1-Tap Symptom Check-in
+                {t("1-Tap Symptom Check-in", "เช็กอินอาการในคลิกเดียว")}
               </h2>
             </div>
           </div>
@@ -517,19 +622,19 @@ export function HealthProfileAndExposurePanel({
           <div className="stack" style={{ gap: 12 }}>
             <div>
               <div className="meta-label" style={{ marginBottom: 6 }}>
-                How are you feeling right now?
+                {t("How are you feeling right now?", "ตอนนี้คุณรู้สึกอย่างไรบ้าง?")}
               </div>
               <div className="toggle-group">
-                {SYMPTOMS.map((s) => {
-                  const active = selectedSymptoms.includes(s.id);
+                {SYMPTOM_IDS.map((sid) => {
+                  const active = selectedSymptoms.includes(sid);
                   return (
                     <button
-                      key={s.id}
+                      key={sid}
                       type="button"
                       className={`toggle-chip ${active ? "toggle-chip-active" : ""}`}
-                      onClick={() => toggleSymptomTag(s.id)}
+                      onClick={() => toggleSymptomTag(sid)}
                     >
-                      {s.label}
+                      {translateSymptomId(sid, isThai)}
                     </button>
                   );
                 })}
@@ -539,7 +644,7 @@ export function HealthProfileAndExposurePanel({
             {!selectedSymptoms.includes("feeling_great") && (
               <div>
                 <div className="meta-label" style={{ marginBottom: 6 }}>
-                  Severity
+                  {t("Severity", "ระดับความรุนแรง")}
                 </div>
                 <div className="toggle-group">
                   {(["mild", "moderate", "severe"] as const).map((sev) => (
@@ -549,7 +654,7 @@ export function HealthProfileAndExposurePanel({
                       className={`toggle-chip ${severity === sev ? "toggle-chip-active" : ""}`}
                       onClick={() => setSeverity(sev)}
                     >
-                      {sev.charAt(0).toUpperCase() + sev.slice(1)}
+                      {translateSeverity(sev, isThai)}
                     </button>
                   ))}
                 </div>
@@ -562,7 +667,10 @@ export function HealthProfileAndExposurePanel({
                 className="text-input"
                 value={symptomNote}
                 onChange={(e) => setSymptomNote(e.target.value)}
-                placeholder="Optional note (e.g., after 30 min commute in Nimman)"
+                placeholder={t(
+                  "Optional note (e.g., after 30 min commute in Nimman)",
+                  "หมายเหตุเพิ่มเติม (เช่น หลังขี่รถผ่านนิมมาน 30 นาที)",
+                )}
               />
               <button
                 type="button"
@@ -571,14 +679,19 @@ export function HealthProfileAndExposurePanel({
                 onClick={() => void handleLogSymptom()}
               >
                 <Activity size={14} />
-                {savingSymptom ? "Logging..." : "Log Check-in"}
+                {savingSymptom
+                  ? t("Logging...", "กำลังบันทึก...")
+                  : t("Log Check-in", "บันทึกอาการ")}
               </button>
             </div>
 
             {symptoms.length > 0 && (
               <div className="symptom-history">
                 <div className="meta-label" style={{ marginBottom: 6 }}>
-                  Recent Check-ins (with AQI &amp; Garmin snapshot)
+                  {t(
+                    "Recent Check-ins (with AQI & Garmin snapshot)",
+                    "ประวัติการเช็กอินล่าสุด (พร้อมค่า AQI และ Garmin)",
+                  )}
                 </div>
                 <div className="stack" style={{ gap: 8 }}>
                   {symptoms.slice(0, 5).map((item) => (
@@ -586,7 +699,7 @@ export function HealthProfileAndExposurePanel({
                       <div>
                         <div style={{ fontWeight: 600, fontSize: 13 }}>
                           {item.symptoms
-                            .map((s) => s.replace(/_/g, " "))
+                            .map((s) => translateSymptomId(s, isThai))
                             .join(", ")}{" "}
                           <span
                             className={`pill ${
@@ -597,18 +710,21 @@ export function HealthProfileAndExposurePanel({
                                   ? "pill-warn"
                                   : "pill-good"
                             }`}
-                            style={{ padding: "2px 7px", fontSize: 11 }}
+                            style={{ padding: "2px 8px", fontSize: 11 }}
                           >
-                            {item.severity}
+                            {translateSeverity(item.severity, isThai)}
                           </span>
                         </div>
                         <div className="sidebar-sub">
-                          {new Date(item.loggedAt).toLocaleString([], {
-                            month: "short",
-                            day: "numeric",
-                            hour: "2-digit",
-                            minute: "2-digit",
-                          })}
+                          {new Date(item.loggedAt).toLocaleString(
+                            isThai ? "th-TH" : "en-GB",
+                            {
+                              month: "short",
+                              day: "numeric",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            },
+                          )}
                           {item.aqiAtTime !== undefined
                             ? ` · AQI ${item.aqiAtTime}`
                             : ""}
@@ -624,13 +740,13 @@ export function HealthProfileAndExposurePanel({
                       <button
                         type="button"
                         className="btn btn-secondary btn-sm"
-                        style={{ padding: "4px 7px" }}
+                        style={{ padding: "6px 8px", minHeight: 36 }}
                         onClick={() =>
                           void deleteSymptom({ userId, symptomId: item._id })
                         }
-                        title="Delete check-in"
+                        title={t("Delete check-in", "ลบรายการ")}
                       >
-                        <Trash2 size={12} />
+                        <Trash2 size={13} />
                       </button>
                     </div>
                   ))}
