@@ -5,6 +5,7 @@ import {
   Bot,
   LayoutDashboard,
   RotateCcw,
+  ShoppingBag,
   Sparkles,
   UserCheck,
   UserPlus,
@@ -24,10 +25,11 @@ import { HealthProfileAndExposurePanel } from "./components/HealthProfileAndExpo
 import { GarminOnboardingStep } from "./components/GarminOnboardingStep";
 import { GarminMetricsPanel } from "./components/GarminMetricsPanel";
 import { UserContextAndAqiPanel } from "./components/UserContextAndAqiPanel";
+import { ShoppingAgentPanel } from "./components/ShoppingAgentPanel";
 import { WebhookLogPanel } from "./components/WebhookLogPanel";
 import { AccountSetupModal } from "./components/AccountSetupModal";
 
-type AppTab = "overview" | "coach" | "health" | "developer";
+type AppTab = "overview" | "coach" | "health" | "shopping" | "developer";
 
 export default function App() {
   const [userId, setUserId] = useState<string>(() => getOrCreateUserId());
@@ -183,6 +185,14 @@ export default function App() {
         </button>
         <button
           type="button"
+          className={`tab-btn ${activeTab === "shopping" ? "tab-btn-active" : ""}`}
+          onClick={() => setActiveTab("shopping")}
+        >
+          <ShoppingBag size={15} />
+          Shopping Agent
+        </button>
+        <button
+          type="button"
           className={`tab-btn ${activeTab === "developer" ? "tab-btn-active" : ""}`}
           onClick={() => setActiveTab("developer")}
         >
@@ -254,6 +264,8 @@ export default function App() {
             />
           </>
         )}
+
+        {activeTab === "shopping" && <ShoppingAgentPanel userId={userId} />}
 
         {activeTab === "developer" && (
           <>

@@ -11,6 +11,12 @@ import {
   parseGarminPayloadBatch,
   resolveGarminCredentials,
 } from "./garminHelpers";
+import {
+  computeHmacSha256Hex,
+  constantTimeEqual,
+  type OrderStatus,
+  resolveShoppingProviderConfig,
+} from "./shoppingHelpers";
 
 const http = httpRouter();
 
@@ -344,6 +350,156 @@ http.route({
       personalEnvKeyConfigured: creds.personalEnvKeyConfigured,
       service: "doolae-garmin-webhooks",
     });
+  }),
+});
+
+http.route({
+  path: "/shopping/health",
+  method: "GET",
+  handler: httpAction(async () => {
+    const cfg = resolveShoppingProviderConfig(env);
+    return jsonResponse({
+      ok: true,
+      service: "doolae-air-quality-shopping-agent",
+      ...cfg,
+    });
+  }),
+});
+
+/**
+ * Inbound order fulfillment webhook for external checkout executors & Zinc API callbacks.
+ * POST /api/shopping/orders/webhook
+ */
+http.route({
+  path: "/shopping/orders/webhook",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    const reqUrl = new URL(request.url);
+    const rawText = await request.text();
+    const webhookSecret = env.PURCHASE_WEBHOOK_SECRET?.trim();
+
+    if (webhookSecret) {
+      const suppliedToken =
+        reqUrl.searchParams.get("token") ??
+        request.headers.get("x-shopping-webhook-token");
+      const suppliedSignature = request.headers.get("x-doolae-signature");
+
+      let authorized = false;
+      if (suppliedToken && constantTimeEqual(suppliedToken, webhookSecret)) {
+        authorized = true;
+      } else if (suppliedSignature) {
+        const expected = await computeHmacSha256Hex(webhookSecret, rawText);
+        if (constantTimeEqual(suppliedSignature.toLowerCase(), expected)) {
+          authorized = true;
+        }
+      }
+
+      if (!authorized) {
+        return jsonResponse(
+          { error: "Invalid or missing shopping webhook secret/signature." },
+          401,
+        );
+      }
+    }
+
+    let payload: Record<string, unknown>;
+    try {
+      payload = JSON.parse(rawText) as Record<string, unknown>;
+    } catch {
+      return jsonResponse({ error: "Expected valid JSON payload." }, 400);
+    }
+
+    // Normalize both generic checkout webhook payloads and Zinc webhook payloads
+    const rawType =
+      typeof payload._type === "string" ? payload._type.toLowerCase() : "";
+    const rawStatus =
+      typeof payload.status === "string"
+        ? payload.status.toLowerCase()
+        : rawType === "order_response"
+          ? "ordered"
+          : rawType === "error"
+            ? "failed"
+            : rawType === "tracking"
+              ? "shipped"
+              : "ordered";
+
+    const statusMap: Record<string, OrderStatus> = {
+      processing: "processing",
+      pending: "processing",
+      confirmed: "ordered",
+      ordered: "ordered",
+      succeeded: "ordered",
+      shipped: "shipped",
+      in_transit: "shipped",
+      delivered: "delivered",
+      cancelled: "cancelled",
+      canceled: "cancelled",
+      failed: "failed",
+      error: "failed",
+    };
+    const mappedStatus: OrderStatus = statusMap[rawStatus] ?? "processing";
+
+    const externalOrderId =
+      typeof payload.externalOrderId === "string"
+        ? payload.externalOrderId
+        : typeof payload.request_id === "string"
+          ? payload.request_id
+          : undefined;
+    const orderId =
+      typeof payload.orderId === "string" ? payload.orderId : undefined;
+    const idempotencyKey =
+      typeof payload.idempotencyKey === "string"
+        ? payload.idempotencyKey
+        : typeof payload.idempotency_key === "string"
+          ? payload.idempotency_key
+          : undefined;
+
+    const trackingObj = Array.isArray(payload.tracking)
+      ? (payload.tracking[0] as Record<string, unknown> | undefined)
+      : undefined;
+    const trackingNumber =
+      typeof payload.trackingNumber === "string"
+        ? payload.trackingNumber
+        : typeof trackingObj?.tracking_number === "string"
+          ? trackingObj.tracking_number
+          : undefined;
+    const trackingUrl =
+      typeof payload.trackingUrl === "string"
+        ? payload.trackingUrl
+        : typeof trackingObj?.tracking_url === "string"
+          ? trackingObj.tracking_url
+          : undefined;
+    const failureReason =
+      typeof payload.failureReason === "string"
+        ? payload.failureReason
+        : typeof payload.message === "string" && mappedStatus === "failed"
+          ? payload.message
+          : undefined;
+
+    if (!orderId && !externalOrderId && !idempotencyKey) {
+      return jsonResponse(
+        {
+          error:
+            "Payload must include orderId, externalOrderId (or request_id), or idempotencyKey.",
+        },
+        400,
+      );
+    }
+
+    const result = await ctx.runMutation(
+      internal.shoppingData.applyOrderWebhookUpdate,
+      {
+        orderId,
+        externalOrderId,
+        idempotencyKey,
+        status: mappedStatus,
+        trackingNumber,
+        trackingUrl,
+        failureReason,
+      },
+    );
+
+    return jsonResponse({ ok: result.updated, ...result }, result.updated ? 200 : 404);
   }),
 });
 
