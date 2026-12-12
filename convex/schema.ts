@@ -236,7 +236,39 @@ export default defineSchema({
     so2: v.optional(v.number()),
     temperatureC: v.optional(v.number()),
     humidityPct: v.optional(v.number()),
+    windMs: v.optional(v.number()),
+    pressureHpa: v.optional(v.number()),
     measuredAt: v.optional(v.string()),
+    forecastPm25: v.optional(
+      v.array(
+        v.object({
+          day: v.string(),
+          avg: v.number(),
+          min: v.number(),
+          max: v.number(),
+        }),
+      ),
+    ),
+    forecastPm10: v.optional(
+      v.array(
+        v.object({
+          day: v.string(),
+          avg: v.number(),
+          min: v.number(),
+          max: v.number(),
+        }),
+      ),
+    ),
+    forecastO3: v.optional(
+      v.array(
+        v.object({
+          day: v.string(),
+          avg: v.number(),
+          min: v.number(),
+          max: v.number(),
+        }),
+      ),
+    ),
     attributions: v.array(
       v.object({
         name: v.string(),
@@ -244,5 +276,118 @@ export default defineSchema({
       }),
     ),
     fetchedAt: v.number(),
-  }).index("by_user_fetched", ["userId", "fetchedAt"]),
+  })
+    .index("by_user_fetched", ["userId", "fetchedAt"])
+    .index("by_fetched", ["fetchedAt"]),
+
+  userProfiles: defineTable({
+    userId: v.string(),
+    email: v.optional(v.string()),
+    displayName: v.optional(v.string()),
+    age: v.optional(v.number()),
+    biologicalSex: v.optional(
+      v.union(
+        v.literal("male"),
+        v.literal("female"),
+        v.literal("other"),
+        v.literal("prefer_not_to_say"),
+      ),
+    ),
+    preferredLocation: v.string(),
+    preferredLanguage: v.union(
+      v.literal("auto"),
+      v.literal("en"),
+      v.literal("th"),
+    ),
+    conditions: v.array(v.string()),
+    medications: v.optional(v.string()),
+    allergies: v.optional(v.string()),
+    medicalNotes: v.optional(v.string()),
+    smokingStatus: v.optional(
+      v.union(v.literal("never"), v.literal("former"), v.literal("current")),
+    ),
+    emergencyContact: v.optional(v.string()),
+    activityProfile: v.union(
+      v.literal("runner"),
+      v.literal("cyclist"),
+      v.literal("commuter"),
+      v.literal("indoor_focused"),
+      v.literal("general"),
+    ),
+    fitnessGoals: v.optional(v.string()),
+    dailyRoutineContext: v.optional(v.string()),
+    aiCustomInstructions: v.optional(v.string()),
+    hasAirPurifier: v.boolean(),
+    preferredMask: v.union(
+      v.literal("n95"),
+      v.literal("kf94"),
+      v.literal("surgical"),
+      v.literal("none"),
+    ),
+    outdoorMinutesPerDay: v.number(),
+    customAqiCeiling: v.optional(v.number()),
+    onboardingCompleted: v.optional(v.boolean()),
+    updatedAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_email", ["email"]),
+
+  symptomLogs: defineTable({
+    userId: v.string(),
+    symptoms: v.array(v.string()),
+    severity: v.union(
+      v.literal("none"),
+      v.literal("mild"),
+      v.literal("moderate"),
+      v.literal("severe"),
+    ),
+    note: v.optional(v.string()),
+    aqiAtTime: v.optional(v.number()),
+    stationAtTime: v.optional(v.string()),
+    hrvAtTime: v.optional(v.number()),
+    spo2AtTime: v.optional(v.number()),
+    loggedAt: v.number(),
+  }).index("by_user_logged", ["userId", "loggedAt"]),
+
+  agentMessages: defineTable({
+    userId: v.string(),
+    role: v.union(v.literal("user"), v.literal("assistant")),
+    content: v.string(),
+    status: v.union(
+      v.literal("complete"),
+      v.literal("pending"),
+      v.literal("error"),
+    ),
+    model: v.optional(v.string()),
+    toolCalls: v.optional(
+      v.array(
+        v.object({
+          name: v.string(),
+          summary: v.string(),
+        }),
+      ),
+    ),
+    createdAt: v.number(),
+  }).index("by_user_created", ["userId", "createdAt"]),
+
+  dailyBriefings: defineTable({
+    userId: v.string(),
+    verdict: v.union(
+      v.literal("go"),
+      v.literal("caution"),
+      v.literal("stay_indoors"),
+    ),
+    headline: v.string(),
+    summary: v.string(),
+    bestWindow: v.string(),
+    maskAdvice: v.string(),
+    workoutAdvice: v.string(),
+    indoorAdvice: v.string(),
+    language: v.union(v.literal("en"), v.literal("th")),
+    aqiSnapshot: v.optional(v.number()),
+    stationSnapshot: v.optional(v.string()),
+    sensitivitySnapshot: v.string(),
+    model: v.string(),
+    generatedAt: v.number(),
+  }).index("by_user_generated", ["userId", "generatedAt"]),
 });

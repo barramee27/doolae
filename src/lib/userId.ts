@@ -21,6 +21,16 @@ export function getOrCreateUserId(): string {
   }
 }
 
+export function setStoredUserId(nextUserId: string): string {
+  const cleaned = nextUserId.trim();
+  try {
+    window.localStorage.setItem(STORAGE_KEY, cleaned);
+  } catch {
+    // ignore storage errors
+  }
+  return cleaned;
+}
+
 export function resetAnonymousUserId(): string {
   const created = createAnonymousId();
   try {

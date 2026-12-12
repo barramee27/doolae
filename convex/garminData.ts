@@ -24,6 +24,8 @@ export const getIntegrationConfig = query({
       personalEnvKeyConfigured: creds.personalEnvKeyConfigured,
       webhookTokenRequired: Boolean(creds.webhookToken),
       aqicnConfigured: Boolean(env.AQICN_TOKEN?.trim()),
+      geminiConfigured: Boolean(env.GEMINI_API_KEY?.trim()),
+      geminiModel: env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite",
       siteUrl,
       ...urls,
     };
@@ -38,44 +40,62 @@ export const getGarminDashboard = query({
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .unique();
 
-    const [dailies, hrvs, stresses, pulseOxes, respirations, sleeps, events] =
-      await Promise.all([
-        ctx.db
-          .query("garminDailies")
-          .withIndex("by_user_date", (q) => q.eq("userId", userId))
-          .order("desc")
-          .take(7),
-        ctx.db
-          .query("garminHrv")
-          .withIndex("by_user_date", (q) => q.eq("userId", userId))
-          .order("desc")
-          .take(7),
-        ctx.db
-          .query("garminStress")
-          .withIndex("by_user_date", (q) => q.eq("userId", userId))
-          .order("desc")
-          .take(7),
-        ctx.db
-          .query("garminPulseOx")
-          .withIndex("by_user_date", (q) => q.eq("userId", userId))
-          .order("desc")
-          .take(7),
-        ctx.db
-          .query("garminRespiration")
-          .withIndex("by_user_date", (q) => q.eq("userId", userId))
-          .order("desc")
-          .take(7),
-        ctx.db
-          .query("garminSleeps")
-          .withIndex("by_user_date", (q) => q.eq("userId", userId))
-          .order("desc")
-          .take(7),
-        ctx.db
-          .query("garminWebhookEvents")
-          .withIndex("by_user_received", (q) => q.eq("userId", userId))
-          .order("desc")
-          .take(15),
-      ]);
+    const [
+      dailies,
+      hrvs,
+      stresses,
+      pulseOxes,
+      respirations,
+      sleeps,
+      events,
+      profile,
+      recentSymptoms,
+    ] = await Promise.all([
+      ctx.db
+        .query("garminDailies")
+        .withIndex("by_user_date", (q) => q.eq("userId", userId))
+        .order("desc")
+        .take(7),
+      ctx.db
+        .query("garminHrv")
+        .withIndex("by_user_date", (q) => q.eq("userId", userId))
+        .order("desc")
+        .take(7),
+      ctx.db
+        .query("garminStress")
+        .withIndex("by_user_date", (q) => q.eq("userId", userId))
+        .order("desc")
+        .take(7),
+      ctx.db
+        .query("garminPulseOx")
+        .withIndex("by_user_date", (q) => q.eq("userId", userId))
+        .order("desc")
+        .take(7),
+      ctx.db
+        .query("garminRespiration")
+        .withIndex("by_user_date", (q) => q.eq("userId", userId))
+        .order("desc")
+        .take(7),
+      ctx.db
+        .query("garminSleeps")
+        .withIndex("by_user_date", (q) => q.eq("userId", userId))
+        .order("desc")
+        .take(7),
+      ctx.db
+        .query("garminWebhookEvents")
+        .withIndex("by_user_received", (q) => q.eq("userId", userId))
+        .order("desc")
+        .take(15),
+      ctx.db
+        .query("userProfiles")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .unique(),
+      ctx.db
+        .query("symptomLogs")
+        .withIndex("by_user_logged", (q) => q.eq("userId", userId))
+        .order("desc")
+        .take(5),
+    ]);
 
     const userContext = computeUserContext({
       connected: connection?.status === "connected",
@@ -87,6 +107,8 @@ export const getGarminDashboard = query({
       pulseOxes,
       respirations,
       sleeps,
+      profile,
+      recentSymptoms,
     });
 
     return {
@@ -121,39 +143,56 @@ export const getUserContext = query({
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .unique();
 
-    const [dailies, hrvs, stresses, pulseOxes, respirations, sleeps] =
-      await Promise.all([
-        ctx.db
-          .query("garminDailies")
-          .withIndex("by_user_date", (q) => q.eq("userId", userId))
-          .order("desc")
-          .take(7),
-        ctx.db
-          .query("garminHrv")
-          .withIndex("by_user_date", (q) => q.eq("userId", userId))
-          .order("desc")
-          .take(7),
-        ctx.db
-          .query("garminStress")
-          .withIndex("by_user_date", (q) => q.eq("userId", userId))
-          .order("desc")
-          .take(7),
-        ctx.db
-          .query("garminPulseOx")
-          .withIndex("by_user_date", (q) => q.eq("userId", userId))
-          .order("desc")
-          .take(7),
-        ctx.db
-          .query("garminRespiration")
-          .withIndex("by_user_date", (q) => q.eq("userId", userId))
-          .order("desc")
-          .take(7),
-        ctx.db
-          .query("garminSleeps")
-          .withIndex("by_user_date", (q) => q.eq("userId", userId))
-          .order("desc")
-          .take(7),
-      ]);
+    const [
+      dailies,
+      hrvs,
+      stresses,
+      pulseOxes,
+      respirations,
+      sleeps,
+      profile,
+      recentSymptoms,
+    ] = await Promise.all([
+      ctx.db
+        .query("garminDailies")
+        .withIndex("by_user_date", (q) => q.eq("userId", userId))
+        .order("desc")
+        .take(7),
+      ctx.db
+        .query("garminHrv")
+        .withIndex("by_user_date", (q) => q.eq("userId", userId))
+        .order("desc")
+        .take(7),
+      ctx.db
+        .query("garminStress")
+        .withIndex("by_user_date", (q) => q.eq("userId", userId))
+        .order("desc")
+        .take(7),
+      ctx.db
+        .query("garminPulseOx")
+        .withIndex("by_user_date", (q) => q.eq("userId", userId))
+        .order("desc")
+        .take(7),
+      ctx.db
+        .query("garminRespiration")
+        .withIndex("by_user_date", (q) => q.eq("userId", userId))
+        .order("desc")
+        .take(7),
+      ctx.db
+        .query("garminSleeps")
+        .withIndex("by_user_date", (q) => q.eq("userId", userId))
+        .order("desc")
+        .take(7),
+      ctx.db
+        .query("userProfiles")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .unique(),
+      ctx.db
+        .query("symptomLogs")
+        .withIndex("by_user_logged", (q) => q.eq("userId", userId))
+        .order("desc")
+        .take(5),
+    ]);
 
     return computeUserContext({
       connected: connection?.status === "connected",
@@ -165,6 +204,8 @@ export const getUserContext = query({
       pulseOxes,
       respirations,
       sleeps,
+      profile,
+      recentSymptoms,
     });
   },
 });

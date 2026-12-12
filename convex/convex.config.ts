@@ -16,6 +16,8 @@ const app = defineApp({
     GARMIN_PERSONAL_API_BASE_URL: v.optional(v.string()),
     APP_URL: v.optional(v.string()),
     AQICN_TOKEN: v.optional(v.string()),
+    GEMINI_API_KEY: v.optional(v.string()),
+    GEMINI_MODEL: v.optional(v.string()),
   },
 });
 

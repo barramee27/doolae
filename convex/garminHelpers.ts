@@ -741,6 +741,23 @@ export interface UserContextSummary {
   summaryText: string;
 }
 
+export interface HealthProfileContextInput {
+  age?: number;
+  smokingStatus?: "never" | "former" | "current";
+  conditions: string[];
+  activityProfile: string;
+  hasAirPurifier: boolean;
+  preferredMask: "n95" | "kf94" | "surgical" | "none";
+  outdoorMinutesPerDay: number;
+  customAqiCeiling?: number;
+}
+
+export interface RecentSymptomInput {
+  symptoms: string[];
+  severity: "none" | "mild" | "moderate" | "severe";
+  loggedAt: number;
+}
+
 export function computeUserContext(params: {
   connected: boolean;
   mode: "personal" | "oauth" | null;
@@ -778,6 +795,8 @@ export function computeUserContext(params: {
     averageSleepSpo2?: number;
     averageSleepRespiration?: number;
   }>;
+  profile?: HealthProfileContextInput | null;
+  recentSymptoms?: RecentSymptomInput[];
 }): UserContextSummary {
   if (!params.connected) {
     return {
@@ -883,6 +902,131 @@ export function computeUserContext(params: {
   const sensitivityReasons: string[] = [];
   let riskScore = 0;
 
+  // Evaluate personal health profile conditions, age, smoking & recent 24h symptoms regardless of Garmin connection
+  const profileAge = params.profile?.age;
+  if (typeof profileAge === "number" && Number.isFinite(profileAge)) {
+    if (profileAge >= 65) {
+      riskScore += 1;
+      sensitivityReasons.push(
+        `Age ${profileAge} (elevated PM2.5 sensitivity for adults 65+)`,
+      );
+    } else if (profileAge <= 12) {
+      riskScore += 1;
+      sensitivityReasons.push(
+        `Age ${profileAge} (developing airways — heightened PM2.5 sensitivity)`,
+      );
+    }
+  }
+
+  if (params.profile?.smokingStatus === "current") {
+    riskScore += 1;
+    sensitivityReasons.push(
+      "Current smoker (heightened airway particulate sensitivity)",
+    );
+  }
+
+  const profileConditions = params.profile?.conditions ?? [];
+  const highRiskConditions = profileConditions.filter((c) =>
+    ["asthma", "cardiovascular", "pregnancy", "copd"].includes(c),
+  );
+  const moderateRiskConditions = profileConditions.filter((c) =>
+    ["allergic_rhinitis", "sensitive_lungs", "sinusitis", "migraine"].includes(c),
+  );
+
+  if (highRiskConditions.length > 0) {
+    riskScore += 2;
+    sensitivityReasons.push(
+      `Health profile sensitivity: ${highRiskConditions.map((c) => c.replace(/_/g, " ")).join(", ")}`,
+    );
+  } else if (moderateRiskConditions.length > 0) {
+    riskScore += 1;
+    sensitivityReasons.push(
+      `Health profile sensitivity: ${moderateRiskConditions.map((c) => c.replace(/_/g, " ")).join(", ")}`,
+    );
+  }
+
+  const recent24hCutoff = Date.now() - 24 * 60 * 60 * 1000;
+  const activeSymptoms = (params.recentSymptoms ?? []).filter(
+    (s) =>
+      s.loggedAt >= recent24hCutoff &&
+      s.severity !== "none" &&
+      s.symptoms.some((sym) => sym !== "feeling_great"),
+  );
+  if (activeSymptoms.length > 0) {
+    const latestSym = activeSymptoms[0];
+    const bump =
+      latestSym.severity === "severe"
+        ? 2
+        : latestSym.severity === "moderate"
+          ? 2
+          : 1;
+    riskScore += bump;
+    const names = latestSym.symptoms
+      .filter((sym) => sym !== "feeling_great")
+      .map((sym) => sym.replace(/_/g, " "))
+      .join(", ");
+    sensitivityReasons.push(
+      `Recent ${latestSym.severity} symptoms logged (${names})`,
+    );
+  }
+
+  if (!params.connected) {
+    let cardiopulmonarySensitivity: UserContextSummary["cardiopulmonarySensitivity"] =
+      "standard";
+    let recommendedAqiAlertThreshold = 100;
+    if (riskScore >= 3) {
+      cardiopulmonarySensitivity = "high";
+      recommendedAqiAlertThreshold = 50;
+    } else if (riskScore >= 1) {
+      cardiopulmonarySensitivity = "elevated";
+      recommendedAqiAlertThreshold = 75;
+    }
+    if (
+      params.profile?.customAqiCeiling &&
+      params.profile.customAqiCeiling < recommendedAqiAlertThreshold
+    ) {
+      recommendedAqiAlertThreshold = params.profile.customAqiCeiling;
+      sensitivityReasons.push(
+        `Custom personal AQI ceiling set to ${params.profile.customAqiCeiling}`,
+      );
+    }
+    if (sensitivityReasons.length === 0) {
+      sensitivityReasons.push(
+        "Garmin is not actively connected — using standard AQI threshold (100) until connected.",
+      );
+    }
+
+    return {
+      connected: false,
+      mode: params.mode,
+      lastUpdatedAt: params.lastUpdatedAt,
+      restingHrBpm: null,
+      restingHrBaselineBpm: null,
+      hrvLastNightMs: null,
+      hrv7DayAvgMs: null,
+      hrvTrend: "insufficient_data",
+      hrvDeltaPct: null,
+      spo2LatestPct: null,
+      spo2AvgPct: null,
+      spo2MinPct: null,
+      respirationAvgBpm: null,
+      respirationSleepAvgBpm: null,
+      stressAvg: null,
+      stressQualifier: null,
+      bodyBatteryLatest: null,
+      sleepDurationHours: null,
+      sleepScore: null,
+      sleepQualifier: null,
+      cardiopulmonarySensitivity,
+      recommendedAqiAlertThreshold,
+      sensitivityReasons,
+      summaryText:
+        riskScore > 0
+          ? `Profile-adjusted ${cardiopulmonarySensitivity} sensitivity (alert above AQI ${recommendedAqiAlertThreshold}). Connect Garmin for real-time biometric adaptation.`
+          : "Connect Garmin to personalize air-quality alert thresholds using resting HR, HRV, SpO2, respiration, and stress.",
+    };
+  }
+
   if (spo2MinPct !== null && spo2MinPct < 94) {
     riskScore += 2;
     sensitivityReasons.push(`SpO2 dipped to ${spo2MinPct}% (below 94% threshold)`);
@@ -939,6 +1083,16 @@ export function computeUserContext(params: {
     recommendedAqiAlertThreshold = 75;
   }
 
+  if (
+    params.profile?.customAqiCeiling &&
+    params.profile.customAqiCeiling < recommendedAqiAlertThreshold
+  ) {
+    recommendedAqiAlertThreshold = params.profile.customAqiCeiling;
+    sensitivityReasons.push(
+      `Custom personal AQI ceiling applied (${params.profile.customAqiCeiling})`,
+    );
+  }
+
   if (sensitivityReasons.length === 0) {
     sensitivityReasons.push(
       "Resting HR, overnight HRV, SpO2, and respiration are within normal recovery range",
@@ -988,5 +1142,111 @@ export function computeUserContext(params: {
     recommendedAqiAlertThreshold,
     sensitivityReasons,
     summaryText,
+  };
+}
+
+/**
+ * Converts US EPA PM2.5 AQI (0..500) to approximate PM2.5 mass concentration (µg/m³)
+ * using the 2024 US EPA PM2.5 AQI breakpoint table.
+ */
+export function pm25AqiToUgM3(aqi: number): number {
+  const clamped = Math.max(0, Math.min(500, aqi));
+  const breakpoints: Array<[number, number, number, number]> = [
+    [0, 50, 0.0, 9.0],
+    [51, 100, 9.1, 35.4],
+    [101, 150, 35.5, 55.4],
+    [151, 200, 55.5, 125.4],
+    [201, 300, 125.5, 225.4],
+    [301, 500, 225.5, 325.4],
+  ];
+  for (const [iLow, iHigh, cLow, cHigh] of breakpoints) {
+    if (clamped <= iHigh) {
+      const ratio = (clamped - iLow) / Math.max(1, iHigh - iLow);
+      return round1(cLow + ratio * (cHigh - cLow));
+    }
+  }
+  return 325.4;
+}
+
+export interface Pm25ExposureEstimate {
+  outdoorPm25UgM3: number;
+  effectiveDailyAvgUgM3: number;
+  whoGuidelineUgM3: number;
+  whoMultiple: number;
+  unmaskedDailyUg: number;
+  protectedDailyUg: number;
+  exposureReductionPct: number;
+  cigaretteEquivalent: number;
+  outdoorMinutesUsed: number;
+}
+
+/**
+ * Estimates daily inhaled PM2.5 dose (µg) combining WAQI PM2.5 AQI,
+ * outdoor activity time (from Garmin active minutes or user profile),
+ * indoor infiltration (with/without HEPA purifier), and mask filtration.
+ */
+export function computePm25Exposure(params: {
+  pm25Aqi: number;
+  outdoorMinutes: number;
+  hasAirPurifier: boolean;
+  maskType: "n95" | "kf94" | "surgical" | "none";
+  isActiveExercise?: boolean;
+}): Pm25ExposureEstimate {
+  const outdoorUg = pm25AqiToUgM3(params.pm25Aqi);
+  const outdoorMin = Math.max(0, Math.min(720, params.outdoorMinutes));
+  const indoorMin = Math.max(0, 1440 - outdoorMin);
+
+  // Typical indoor infiltration factor: ~0.55 without HEPA, ~0.16 with HEPA running
+  const indoorFactor = params.hasAirPurifier ? 0.16 : 0.55;
+  const indoorUg = outdoorUg * indoorFactor;
+
+  // Mask real-world filtration factors
+  const maskPassThrough: Record<typeof params.maskType, number> = {
+    n95: 0.12,
+    kf94: 0.16,
+    surgical: 0.55,
+    none: 1.0,
+  };
+  const passThrough = maskPassThrough[params.maskType];
+
+  // Ventilation rate in m³/min (~0.008 at rest indoors, ~0.018 walking / ~0.035 running outdoors)
+  const indoorRate = 0.008;
+  const outdoorRate = params.isActiveExercise ? 0.032 : 0.016;
+
+  const indoorDose = indoorUg * indoorRate * indoorMin;
+  const outdoorDoseUnmasked = outdoorUg * outdoorRate * outdoorMin;
+  const outdoorDoseProtected = outdoorDoseUnmasked * passThrough;
+
+  const unmaskedDailyUg = round1(indoorDose + outdoorDoseUnmasked);
+  const protectedDailyUg = round1(indoorDose + outdoorDoseProtected);
+
+  // Time-weighted effective 24h concentration (µg/m³)
+  const effectiveDailyAvgUgM3 = round1(
+    (indoorUg * indoorMin + outdoorUg * passThrough * outdoorMin) / 1440,
+  );
+  const whoGuidelineUgM3 = 15; // WHO 2021 24-hour PM2.5 guideline
+  const whoMultiple = round1(effectiveDailyAvgUgM3 / whoGuidelineUgM3);
+  const exposureReductionPct =
+    unmaskedDailyUg > 0
+      ? Math.max(
+          0,
+          Math.round(
+            ((unmaskedDailyUg - protectedDailyUg) / unmaskedDailyUg) * 100,
+          ),
+        )
+      : 0;
+  // Berkeley Earth rule of thumb: ~22 µg/m³ for 24h ≈ 1 cigarette
+  const cigaretteEquivalent = round1(effectiveDailyAvgUgM3 / 22);
+
+  return {
+    outdoorPm25UgM3: outdoorUg,
+    effectiveDailyAvgUgM3,
+    whoGuidelineUgM3,
+    whoMultiple,
+    unmaskedDailyUg,
+    protectedDailyUg,
+    exposureReductionPct,
+    cigaretteEquivalent,
+    outdoorMinutesUsed: outdoorMin,
   };
 }

@@ -10,6 +10,12 @@ crons.hourly(
   internal.garminData.cleanupExpiredOAuthStates,
 );
 
+crons.hourly(
+  "refresh live AQICN readings for recently active users",
+  { minuteUTC: 5 },
+  internal.airQuality.refreshActiveUsersAqi,
+);
+
 crons.interval(
   "refresh expiring Garmin OAuth 2.0 tokens",
   { minutes: 30 },
