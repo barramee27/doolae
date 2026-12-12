@@ -22,6 +22,14 @@ Open the [team introduction](http://localhost:5173/#team) and choose **Open demo
 4. Explore **Care shop** for a sample mask and filter basket. No payments, addresses or orders are collected. **AR walk** offers three illustrated Ang Kaew stops. Finish the preview for a virtual star. A separate 60 m activity is available with a current live Thai AQI of 100 or below. Optional camera and GPS stay on this device. This is a phone prototype, not a verified campus route or headset release. Stars are local to the session. A guardian confirms child routines.
 5. Open **Map (3D)** at `#map`. Select Doi Suthep, CMU or Ang Kaew, then drag to orbit or pinch to zoom. Choose **Air quality · 6 stations** at `#air-map` to tap a monitoring pin, explore the basin or view the historical 31 March 2024 hotspot context. **Learn** provides two adaptive questions. **Settings** shows progress, sources, reset and the link to the existing dashboard.
 
+## Walking tour
+
+Open `#vr-th` for Thai or select **VR walk** on the 3D map. The three self-contained, metre-scale scenes have 16 viewpoints. Choose Ang Kaew, CMU or Wat Phra That Doi Suthep to change areas. They use compressed, illustrative layouts with a DEM-derived skyline. The walk neither tracks a real route nor submits exercise data, and it never awards physical activity points.
+
+- On-screen controls include a joystick, drag to look, tap a walkable surface, WASD, left and right arrows to turn, and R to return to the area's start. The guided walk stops at the last viewpoint.
+- For a headset, open the HTTPS page in a browser supporting immersive WebXR, select **Enter VR** and use the headset controls. Move with the left stick and turn in 30-degree increments with the right stick. The trigger advances viewpoints and the grip changes scenes. The immersive session requires a supported headset and browser. Controller tests use a simulated session.
+- Run `node scripts/build-vr.mjs` after installing dependencies to write a separate offline screen version in `dist/Doolae-VR-Walk.html`. It bundles local geometry, elevation, fonts and code. WebGL 2 is required. No voice recordings are included.
+
 ## Sponsor integrations
 
 | Integration | How to use it | Without configuration |

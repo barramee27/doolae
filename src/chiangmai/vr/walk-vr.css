@@ -1,0 +1,488 @@
+.dv {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  background: white;
+  color: #122b36;
+  font:
+    500 16px / 1.4 "DM Sans Variable",
+    "Noto Sans Thai Variable",
+    sans-serif;
+  --green: #08796e;
+  --edge: clamp(18px, 2.6vw, 44px);
+  --bottom: max(31px, env(safe-area-inset-bottom));
+}
+.dv * {
+  box-sizing: border-box;
+}
+.dv :where(button, a) {
+  font: inherit;
+  text-decoration: none;
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 0 10px;
+  gap: 8px;
+  font-weight: 650;
+  touch-action: manipulation;
+}
+.dv :where(button, a):hover {
+  background: #ecf5f3;
+}
+.dv svg {
+  height: 20px;
+  width: 20px;
+  flex: none;
+}
+.dv-header,
+.dv-tools,
+.dv-brand,
+.dv nav,
+.dv-row,
+.dv-metric,
+.dv-tour {
+  display: flex;
+  align-items: center;
+}
+.dv-header {
+  padding: max(12px, env(safe-area-inset-top)) var(--edge) 12px;
+  justify-content: space-between;
+  gap: 8px;
+  z-index: 2;
+  box-shadow: 0 2px 10px #28423313;
+}
+.dv-brand {
+  font-size: 24px;
+  font-weight: 790;
+  letter-spacing: -1.2px;
+  gap: 7px;
+}
+.dv-brand > svg {
+  color: var(--green);
+  width: 34px;
+  height: 34px;
+}
+.dv nav {
+  padding: 4px;
+  background: #eff4f4;
+  gap: 4px;
+  border-radius: 28px;
+}
+.dv nav button {
+  font-size: 15px;
+  border-radius: 26px;
+  padding: 0 20px;
+  color: #475b62;
+}
+.dv nav button[aria-pressed="true"] {
+  background: #fff;
+  color: #036b5e;
+  box-shadow: 0 1px 5px #153c421a;
+}
+.dv-tools {
+  gap: 4px;
+}
+.dv-action {
+  width: 44px;
+  border-radius: 50%;
+  font-size: 0.9em;
+  color: #274049;
+}
+.dv-vr,
+.dv-guide {
+  background: var(--green);
+  border-radius: 24px;
+  color: white;
+  padding: 0 20px;
+}
+.dv-vr:hover,
+.dv-guide:hover {
+  background: #045a51;
+}
+.dv-view {
+  position: relative;
+  isolation: isolate;
+  flex: 1;
+  overflow: hidden;
+}
+.dv-field,
+.dv-wait {
+  position: absolute;
+  inset: 0;
+}
+.dv-field canvas {
+  display: block;
+  touch-action: none;
+  cursor: grab;
+  height: 100%;
+  width: 100%;
+}
+.dv-field canvas:active {
+  cursor: grabbing;
+}
+.dv-wait {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #e4f3f7;
+  gap: 15px;
+  flex-direction: column;
+  color: #16495c;
+}
+.dv-metric,
+.dv-reset {
+  position: absolute;
+  top: 22px;
+  min-height: 44px;
+  background: #fffffff0;
+  box-shadow: 0 3px 14px #132f4424;
+  border-radius: 30px;
+}
+.dv-metric {
+  left: var(--edge);
+  gap: 9px;
+  font-size: 14px;
+  font-weight: 620;
+  padding: 0 16px;
+  pointer-events: none;
+}
+.dv-metric svg {
+  color: var(--green);
+}
+.dv-metric i {
+  height: 16px;
+  width: 1px;
+  background: #ccd7d7;
+}
+.dv-reset {
+  right: var(--edge);
+  width: 44px;
+}
+.dv-fade {
+  pointer-events: none;
+  position: absolute;
+  inset: auto 0 0;
+  height: min(236px, 42%);
+  background: linear-gradient(transparent, rgba(4, 22, 27, 0.69));
+}
+.dv-description {
+  position: absolute;
+  color: white;
+  pointer-events: none;
+  left: calc(var(--edge) + 126px);
+  bottom: var(--bottom);
+  text-shadow: 0 1px 6px #041b2255;
+}
+.dv-description span {
+  font-size: 12px;
+  letter-spacing: 1px;
+  font-weight: 660;
+}
+.dv-description h1 {
+  font-size: clamp(22px, 2.3vw, 38px);
+  line-height: 1.35;
+  margin: 3px 0;
+  letter-spacing: -0.65px;
+}
+.dv-description p {
+  font-size: 14px;
+  margin: 0;
+}
+.dv-stick {
+  min-inline-size: 0;
+  padding: 0;
+  margin: 0;
+  cursor: move;
+  position: absolute;
+  left: var(--edge);
+  bottom: var(--bottom);
+  width: 102px;
+  height: 102px;
+  border-radius: 50%;
+  backdrop-filter: blur(5px);
+  border: 2px solid #ffffffad;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(#26434733, #d0eeed52);
+  touch-action: none;
+  user-select: none;
+}
+.dv-stick span {
+  display: block;
+  width: 41%;
+  height: 41%;
+  box-shadow: 0px 3px 12px #05223635;
+  background: white;
+  border: 3px solid #e8efef;
+  border-radius: 50%;
+  pointer-events: none;
+}
+.dv-tour {
+  position: absolute;
+  right: calc(var(--edge) + 92px);
+  bottom: calc(var(--bottom) + 15px);
+  background: white;
+  box-shadow: 0 5px 20px #06181b33;
+  border-radius: 31px;
+  padding: 6px;
+}
+.dv-tour :where(button) {
+  border-radius: 25px;
+  min-width: 44px;
+}
+.dv-guide svg {
+  height: 15px;
+  width: 15px;
+  fill: currentColor;
+}
+.dv-compass {
+  position: absolute;
+  right: var(--edge);
+  bottom: calc(var(--bottom) + 8px);
+  width: 67px;
+  height: 67px;
+  border-radius: 50%;
+  background: #fcfefcf0;
+  pointer-events: none;
+}
+.dv-compass span {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+.dv-compass b {
+  font-size: 11px;
+  position: absolute;
+  top: 2px;
+}
+.dv-compass i {
+  width: 15px;
+  height: 34px;
+  clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%);
+  background: linear-gradient(#d73a32 50%, #69828d 50%);
+}
+.dv-dialog {
+  width: min(440px, 92vw);
+  max-height: 88dvh;
+  overflow: auto;
+  background: white;
+  color: #132c39;
+  padding: 22px 25px 26px;
+  border: none;
+  border-radius: 24px;
+  box-shadow: 0 6px 64px #0a1e3730;
+  margin: auto;
+}
+.dv-dialog::backdrop {
+  background: #061f317d;
+}
+.dv-row {
+  justify-content: space-between;
+}
+.dv-dialog h2 {
+  font-size: 22px;
+  margin: 0;
+}
+.dv-dialog h3 {
+  font-size: 17px;
+  margin: 18px 0 3px;
+}
+.dv-dialog p {
+  color: #435a65;
+  margin: 4px 0 12px;
+  line-height: 1.54;
+  font-size: 15px;
+}
+.dv-dialog p:last-child {
+  color: #516b74;
+  font-size: 13px;
+  margin: 18px 0 0;
+}
+.dv-dialog .dv-tip {
+  background: #ebf6f5;
+  color: #07675c;
+  border-radius: 12px;
+  padding: 12px;
+}
+@media (max-width: 960px) {
+  .dv nav button {
+    padding: 0 13px;
+    font-size: 14px;
+  }
+  .dv-action.dv-full,
+  .dv-compass {
+    display: none;
+  }
+  .dv-tour {
+    right: var(--edge);
+  }
+  .dv-description p {
+    display: none;
+  }
+  .dv-description {
+    bottom: calc(var(--bottom) + 8px);
+  }
+}
+@media (max-width: 780px) {
+  .dv-header {
+    flex-wrap: wrap;
+    padding: max(7px, env(safe-area-inset-top)) 13px 8px;
+    gap: 5px;
+  }
+  .dv-brand {
+    font-size: 21px;
+  }
+  .dv nav {
+    order: 3;
+    width: 100%;
+    gap: 2px;
+  }
+  .dv nav button {
+    flex: 1;
+    white-space: nowrap;
+    padding: 0 5px;
+    gap: 6px;
+    font-size: 14px;
+  }
+  .dv nav svg {
+    width: 16px;
+  }
+  .dv-action {
+    width: 40px;
+  }
+  .dv-vr {
+    font-size: 14px;
+    padding: 0 14px;
+  }
+  .dv-tools {
+    gap: 0;
+  }
+  .dv-stick {
+    width: 83px;
+    height: 83px;
+  }
+  .dv-description {
+    left: var(--edge);
+    bottom: calc(var(--bottom) + 101px);
+  }
+  .dv-description h1 {
+    font-size: clamp(23px, 6.5vw, 31px);
+  }
+  .dv-description span {
+    font-size: 11px;
+  }
+  .dv-tour {
+    bottom: calc(var(--bottom) + 10px);
+    padding: 4px;
+  }
+  .dv-tour .dv-guide {
+    font-size: 14px;
+    padding: 0 13px;
+    gap: 6px;
+  }
+  .dv-metric,
+  .dv-reset {
+    top: 14px;
+  }
+  .dv-metric {
+    font-size: 13px;
+    padding: 0 13px;
+  }
+  .dv-fade {
+    height: 252px;
+  }
+}
+@media (max-width: 380px) {
+  .dv {
+    --edge: 11px;
+  }
+  .dv-brand {
+    font-size: 17px;
+    gap: 2px;
+  }
+  .dv-brand > svg {
+    width: 24px;
+  }
+  .dv-brand .dv-action {
+    width: 32px;
+  }
+  .dv nav svg,
+  .dv-action.dv-full {
+    display: none;
+  }
+  .dv-tools .dv-vr {
+    padding: 0 9px;
+    font-size: 13px;
+  }
+  .dv nav button {
+    font-size: 13px;
+  }
+  .dv-stick {
+    width: 68px;
+    height: 68px;
+  }
+}
+@media (max-height: 510px) and (orientation: landscape) {
+  .dv {
+    --bottom: 10px;
+    --edge: 13px;
+  }
+  .dv-header {
+    flex-wrap: nowrap;
+    padding: 4px 12px;
+  }
+  .dv-brand {
+    font-size: 0;
+    gap: 0;
+  }
+  .dv nav {
+    order: 0;
+    width: auto;
+  }
+  .dv nav button {
+    padding-inline: 8px;
+    font-size: 13px;
+    flex: auto;
+  }
+  .dv nav svg {
+    display: none;
+  }
+  .dv-description {
+    display: none;
+  }
+  .dv-stick {
+    height: 80px;
+    width: 80px;
+  }
+  .dv-tools {
+    gap: 0;
+  }
+  .dv-vr {
+    font-size: 13px;
+    padding: 0 10px;
+  }
+  .dv-fade {
+    height: 103px;
+  }
+  .dv-metric,
+  .dv-reset {
+    top: 9px;
+  }
+}
+.dv :where(button, a):focus-visible,
+.dv canvas:focus-visible {
+  outline: 3px solid #1779b2;
+  outline-offset: -3px;
+}
+.dv button:disabled {
+  opacity: 0.52;
+  cursor: wait;
+}

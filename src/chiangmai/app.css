@@ -1307,6 +1307,6 @@ body:has(.da-root) {
 @media (max-width: 650px) {
   .da-layers a {
     font-size: 0.8em;
-    padding-inline: 10px;
+    padding-inline: 8px;
   }
 }

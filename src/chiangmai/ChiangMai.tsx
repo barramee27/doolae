@@ -28,6 +28,7 @@ import "./app.css";
 const Walk = lazy(() => import("./walk/Walk"));
 const Shop = lazy(() => import("./shop/Shop"));
 
+const WalkVR = lazy(() => import("./vr/WalkVR"));
 const Doi = lazy(() => import("./doi/Doi"));
 const ChiangMap = lazy(() => import("./map/ChiangMap"));
 const tabs = [
@@ -37,12 +38,14 @@ const tabs = [
   ["settings", SettingsIcon, "Settings", "ตั้งค่า"],
 ] as const;
 type Tab = (typeof tabs)[number][0];
-const active = (): Tab | "team" =>
-  location.hash === "#air-map"
-    ? "map"
-    : location.hash === "#team"
-      ? "team"
-      : (tabs.find((t) => t[0] === location.hash.slice(1))?.[0] ?? "home");
+const active = (): Tab | "team" | "vr" =>
+  location.hash === "#vr" || location.hash === "#vr-th"
+    ? "vr"
+    : location.hash === "#air-map"
+      ? "map"
+      : location.hash === "#team"
+        ? "team"
+        : (tabs.find((t) => t[0] === location.hash.slice(1))?.[0] ?? "home");
 
 export default function ChiangMai({
   client,
@@ -55,7 +58,7 @@ export default function ChiangMai({
   const { thai, large } = prefs;
   const { mode, loading, values, choose, target, now } = useAir();
   const [selected, select] = useState("35t");
-  const [section, go] = useState<Tab | "team">(active);
+  const [section, go] = useState<Tab | "team" | "vr">(active);
   const [airMap, chooseAirMap] = useState(location.hash === "#air-map");
   const [sheet, setSheet] = useState<"station" | "basin" | FamilyView | null>(null);
   const level = recommendationLevel(mode, values, selected, now);
@@ -90,6 +93,12 @@ export default function ChiangMai({
   useEffect(() => {
     document.documentElement.lang = thai ? "th" : "en";
   }, [thai]);
+  if (section === "vr")
+    return (
+      <Suspense fallback={<p role="status">Doolae · VR</p>}>
+        <WalkVR startThai={thai || location.hash === "#vr-th"} />
+      </Suspense>
+    );
   if (section === "team")
     return (
       <div className="da-root">
@@ -222,6 +231,7 @@ export default function ChiangMai({
               <a href="#map" aria-current={!airMap ? "page" : undefined}>
                 {thai ? "ชมเมือง 3D" : "3D landmarks"}
               </a>
+              <a href="#vr">{thai ? "เดิน VR" : "VR walk"}</a>
               <a href="#air-map" aria-current={airMap ? "page" : undefined}>
                 {thai ? "แผนที่ฝุ่นและ 6 สถานี" : "Air quality · 6 stations"}
               </a>
