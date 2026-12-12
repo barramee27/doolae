@@ -14,15 +14,20 @@
   },
   "dependencies": {
     "@convex-dev/static-hosting": "^0.2.2",
+    "@fontsource-variable/dm-sans": "^5.3.1",
+    "@fontsource-variable/noto-sans-thai": "^5.3.1",
     "convex": "^1.37.0",
     "lucide-react": "^0.511.0",
+    "maplibre-gl": "^6.22.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "three": "^0.187.0"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
+    "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^4.4.1",
     "typescript": "^5.8.3",
     "vite": "^6.3.5"
