@@ -1,4 +1,4 @@
-// Pure Garmin OAuth 2.0 PKCE, Health API payload parsing, user context, and demo generator helpers.
+// Pure Garmin OAuth 2.0 PKCE, Health API webhook payload parsing, and user-context helpers.
 // Uses only Web standard APIs (Web Crypto, TextEncoder, URL) so it runs in the default Convex runtime.
 
 export const GARMIN_AUTHORIZE_URL = "https://connect.garmin.com/oauth2Confirm";
@@ -45,7 +45,9 @@ const SUMMARY_KEY_ALIASES: Record<string, GarminSummaryKind> = {
 };
 
 export function normalizeSummaryKind(key: string): GarminSummaryKind | null {
-  return SUMMARY_KEY_ALIASES[key] ?? SUMMARY_KEY_ALIASES[key.toLowerCase()] ?? null;
+  return (
+    SUMMARY_KEY_ALIASES[key] ?? SUMMARY_KEY_ALIASES[key.toLowerCase()] ?? null
+  );
 }
 
 export function base64UrlEncode(bytes: Uint8Array): string {
@@ -82,13 +84,18 @@ export function resolveGarminCredentials(envObj: {
   GARMIN_CONSUMER_KEY?: string;
   GARMIN_CONSUMER_SECRET?: string;
   GARMIN_WEBHOOK_TOKEN?: string;
+  GARMIN_PERSONAL_API_KEY?: string;
+  GARMIN_PERSONAL_API_BASE_URL?: string;
   APP_URL?: string;
 }): {
   clientId?: string;
   clientSecret?: string;
   webhookToken?: string;
+  personalApiKey?: string;
+  personalApiBaseUrl?: string;
   appUrl?: string;
-  isLive: boolean;
+  oauthConfigured: boolean;
+  personalEnvKeyConfigured: boolean;
 } {
   const clientId =
     envObj.GARMIN_CLIENT_ID?.trim() ||
@@ -99,13 +106,19 @@ export function resolveGarminCredentials(envObj: {
     envObj.GARMIN_CONSUMER_SECRET?.trim() ||
     undefined;
   const webhookToken = envObj.GARMIN_WEBHOOK_TOKEN?.trim() || undefined;
+  const personalApiKey = envObj.GARMIN_PERSONAL_API_KEY?.trim() || undefined;
+  const personalApiBaseUrl =
+    envObj.GARMIN_PERSONAL_API_BASE_URL?.trim() || undefined;
   const appUrl = envObj.APP_URL?.trim() || undefined;
   return {
     clientId,
     clientSecret,
     webhookToken,
+    personalApiKey,
+    personalApiBaseUrl,
     appUrl,
-    isLive: Boolean(clientId && clientSecret),
+    oauthConfigured: Boolean(clientId && clientSecret),
+    personalEnvKeyConfigured: Boolean(personalApiKey),
   };
 }
 
@@ -271,6 +284,8 @@ export interface ParsedHrv {
   startTimeInSeconds?: number;
   lastNightAvgMs?: number;
   lastNight5MinHighMs?: number;
+  weeklyAvgMs?: number;
+  status?: string;
   readingCount?: number;
 }
 
@@ -368,12 +383,10 @@ export function parseDailyItem(
       raw.vigorousIntensityDurationInSeconds,
     ),
     restingHeartRateBpm: asNumber(raw.restingHeartRateInBeatsPerMinute),
-    minHeartRateBpm:
-      asNumber(raw.minHeartRateInBeatsPerMinute) ?? hrStats.min,
+    minHeartRateBpm: asNumber(raw.minHeartRateInBeatsPerMinute) ?? hrStats.min,
     averageHeartRateBpm:
       asNumber(raw.averageHeartRateInBeatsPerMinute) ?? hrStats.avg,
-    maxHeartRateBpm:
-      asNumber(raw.maxHeartRateInBeatsPerMinute) ?? hrStats.max,
+    maxHeartRateBpm: asNumber(raw.maxHeartRateInBeatsPerMinute) ?? hrStats.max,
     latestHeartRateBpm: hrStats.latest,
     heartRateSampleCount: hrStats.count > 0 ? hrStats.count : undefined,
     averageStressLevel:
@@ -405,6 +418,8 @@ export function parseHrvItem(
     startTimeInSeconds: asNumber(raw.startTimeInSeconds),
     lastNightAvgMs: asNumber(raw.lastNightAvg) ?? hrvStats.avg,
     lastNight5MinHighMs: asNumber(raw.lastNight5MinHigh) ?? hrvStats.max,
+    weeklyAvgMs: asNumber(raw.weeklyAvg),
+    status: asString(raw.status),
     readingCount: hrvStats.count > 0 ? hrvStats.count : undefined,
   };
 }
@@ -419,7 +434,6 @@ export function parseStressItem(
   const summaryId =
     asString(raw.summaryId) ?? `stress-${garminUserId}-${calendarDate}`;
 
-  // Garmin stress values use -1 (unmeasured) and -2 (motion/rest) as sentinels; valid range is 1..100
   const stressStats = summarizeOffsetMap(raw.timeOffsetStressLevelValues, {
     minValid: 1,
     maxValid: 100,
@@ -578,10 +592,6 @@ export interface ParsedWebhookBatch {
   ignoredKeys: string[];
 }
 
-/**
- * Parses a Garmin Health API webhook JSON object (or an array when pulled from a Ping callbackURL).
- * Supports Push payloads, Ping notifications, Deregistrations, and User Permissions Change webhooks.
- */
 export function parseGarminPayloadBatch(
   body: unknown,
   options?: {
@@ -619,7 +629,10 @@ export function parseGarminPayloadBatch(
         const perms = Array.isArray(rec.permissions)
           ? rec.permissions.filter((p): p is string => typeof p === "string")
           : [];
-        result.permissionChanges.push({ garminUserId: uid, permissions: perms });
+        result.permissionChanges.push({
+          garminUserId: uid,
+          permissions: perms,
+        });
         continue;
       }
 
@@ -703,7 +716,7 @@ export function parseGarminPayloadBatch(
 
 export interface UserContextSummary {
   connected: boolean;
-  mode: "live" | "demo" | null;
+  mode: "personal" | "oauth" | null;
   lastUpdatedAt: number | null;
   restingHrBpm: number | null;
   restingHrBaselineBpm: number | null;
@@ -747,7 +760,7 @@ export interface RecentSymptomInput {
 
 export function computeUserContext(params: {
   connected: boolean;
-  mode: "live" | "demo" | null;
+  mode: "personal" | "oauth" | null;
   lastUpdatedAt: number | null;
   dailies: Array<{
     calendarDate: string;
@@ -785,6 +798,38 @@ export function computeUserContext(params: {
   profile?: HealthProfileContextInput | null;
   recentSymptoms?: RecentSymptomInput[];
 }): UserContextSummary {
+  if (!params.connected) {
+    return {
+      connected: false,
+      mode: params.mode,
+      lastUpdatedAt: params.lastUpdatedAt,
+      restingHrBpm: null,
+      restingHrBaselineBpm: null,
+      hrvLastNightMs: null,
+      hrv7DayAvgMs: null,
+      hrvTrend: "insufficient_data",
+      hrvDeltaPct: null,
+      spo2LatestPct: null,
+      spo2AvgPct: null,
+      spo2MinPct: null,
+      respirationAvgBpm: null,
+      respirationSleepAvgBpm: null,
+      stressAvg: null,
+      stressQualifier: null,
+      bodyBatteryLatest: null,
+      sleepDurationHours: null,
+      sleepScore: null,
+      sleepQualifier: null,
+      cardiopulmonarySensitivity: "standard",
+      recommendedAqiAlertThreshold: 100,
+      sensitivityReasons: [
+        "Garmin is not actively connected — using standard AQI threshold (100) until connected.",
+      ],
+      summaryText:
+        "Connect your real Garmin account to personalize air-quality alert thresholds using resting HR, HRV, SpO2, respiration, and stress.",
+    };
+  }
+
   const latestDaily = params.dailies[0];
   const latestHrv = params.hrvs[0];
   const latestStress = params.stresses[0];
@@ -1022,7 +1067,9 @@ export function computeUserContext(params: {
 
   if (sleepScore !== null && sleepScore < 65) {
     riskScore += 1;
-    sensitivityReasons.push(`Poor overnight recovery (sleep score ${sleepScore}/100)`);
+    sensitivityReasons.push(
+      `Poor overnight recovery (sleep score ${sleepScore}/100)`,
+    );
   }
 
   let cardiopulmonarySensitivity: UserContextSummary["cardiopulmonarySensitivity"] =
@@ -1046,7 +1093,7 @@ export function computeUserContext(params: {
     );
   }
 
-  if (sensitivityReasons.length === 0 && params.connected) {
+  if (sensitivityReasons.length === 0) {
     sensitivityReasons.push(
       "Resting HR, overnight HRV, SpO2, and respiration are within normal recovery range",
     );
@@ -1065,14 +1112,13 @@ export function computeUserContext(params: {
   }
   if (stressAvg !== null) summaryParts.push(`Stress ${stressAvg}/100`);
 
-  const summaryText = params.connected
-    ? summaryParts.length > 0
+  const summaryText =
+    summaryParts.length > 0
       ? `${summaryParts.join(" · ")} — ${cardiopulmonarySensitivity} air-quality sensitivity (alert above AQI ${recommendedAqiAlertThreshold})`
-      : "Garmin connected; awaiting first wellness summary webhook."
-    : "Connect Garmin to personalize air-quality alert thresholds using resting HR, HRV, SpO2, respiration, and stress.";
+      : "Garmin connected; awaiting first wellness summary sync.";
 
   return {
-    connected: params.connected,
+    connected: true,
     mode: params.mode,
     lastUpdatedAt: params.lastUpdatedAt,
     restingHrBpm,
@@ -1203,494 +1249,4 @@ export function computePm25Exposure(params: {
     cigaretteEquivalent,
     outdoorMinutesUsed: outdoorMin,
   };
-}
-
-function formatDateOffsetDays(daysAgo: number): {
-  calendarDate: string;
-  startTimeInSeconds: number;
-} {
-  // Use Asia/Bangkok (+7h = 25200s) midnight boundaries for Chiang Mai realism
-  const offsetSeconds = 7 * 3600;
-  const nowUtcMs = Date.now();
-  const localMs = nowUtcMs + offsetSeconds * 1000 - daysAgo * 86_400_000;
-  const localDate = new Date(localMs);
-  const calendarDate = localDate.toISOString().slice(0, 10);
-  const midnightUtcMs =
-    Date.UTC(
-      localDate.getUTCFullYear(),
-      localDate.getUTCMonth(),
-      localDate.getUTCDate(),
-    ) -
-    offsetSeconds * 1000;
-  return {
-    calendarDate,
-    startTimeInSeconds: Math.floor(midnightUtcMs / 1000),
-  };
-}
-
-export type DemoScenario = "initial_seed" | "normal_sync" | "smoke_strain";
-
-/**
- * Generates authentic Garmin Health API Push JSON webhook payloads.
- * These payloads are POSTed directly to /api/garmin/webhooks so demo mode
- * exercises the exact same webhook ingestion pipeline as live Garmin pushes.
- */
-export function buildDemoGarminPayloads(
-  garminUserId: string,
-  scenario: DemoScenario,
-): Array<Record<string, unknown>> {
-  const offsetSeconds = 7 * 3600; // Chiang Mai UTC+7
-  const stamp = Math.floor(Date.now() / 1000);
-
-  if (scenario === "initial_seed") {
-    const days = [4, 3, 2, 1, 0].map((daysAgo, idx) => {
-      const { calendarDate, startTimeInSeconds } = formatDateOffsetDays(daysAgo);
-      const rhr = [52, 51, 53, 52, 54][idx];
-      const hrvAvg = [64, 66, 62, 61, 56][idx];
-      const steps = [8420, 10210, 7640, 9180, 6340][idx];
-      const stressAvg = [26, 24, 31, 33, 38][idx];
-      const spo2Base = [98, 98, 97, 97, 96][idx];
-      const respBase = [14.2, 14.0, 14.6, 14.9, 15.8][idx];
-      const sleepScore = [84, 86, 79, 77, 73][idx];
-      const sleepQualifier =
-        sleepScore >= 80 ? "GOOD" : sleepScore >= 60 ? "FAIR" : "POOR";
-
-      return {
-        calendarDate,
-        startTimeInSeconds,
-        rhr,
-        hrvAvg,
-        steps,
-        stressAvg,
-        spo2Base,
-        respBase,
-        sleepScore,
-        sleepQualifier,
-      };
-    });
-
-    return [
-      {
-        dailies: days.map((d, i) => ({
-          userId: garminUserId,
-          summaryId: `demo-daily-${d.calendarDate}-${i}`,
-          calendarDate: d.calendarDate,
-          startTimeInSeconds: d.startTimeInSeconds,
-          startTimeOffsetInSeconds: offsetSeconds,
-          durationInSeconds: i === days.length - 1 ? 48600 : 86400,
-          steps: d.steps,
-          distanceInMeters: Math.round(d.steps * 0.78),
-          activeKilocalories: Math.round(d.steps * 0.055),
-          bmrKilocalories: 1620,
-          floorsClimbed: 6 + i,
-          activeTimeInSeconds: 3200 + i * 300,
-          moderateIntensityDurationInSeconds: 1800,
-          vigorousIntensityDurationInSeconds: 720,
-          restingHeartRateInBeatsPerMinute: d.rhr,
-          minHeartRateInBeatsPerMinute: d.rhr - 4,
-          averageHeartRateInBeatsPerMinute: d.rhr + 16,
-          maxHeartRateInBeatsPerMinute: 148 + i * 3,
-          timeOffsetHeartRateSamples: {
-            "3600": d.rhr + 1,
-            "14400": d.rhr - 2,
-            "28800": d.rhr + 14,
-            "43200": d.rhr + 21,
-            "54000": d.rhr + 18,
-          },
-          averageStressLevel: d.stressAvg,
-          maxStressLevel: d.stressAvg + 38,
-          stressQualifier: d.stressAvg <= 35 ? "balanced" : "stressful",
-        })),
-      },
-      {
-        hrv: days.map((d, i) => ({
-          userId: garminUserId,
-          summaryId: `demo-hrv-${d.calendarDate}-${i}`,
-          calendarDate: d.calendarDate,
-          startTimeInSeconds: d.startTimeInSeconds - 21600,
-          startTimeOffsetInSeconds: offsetSeconds,
-          durationInSeconds: 27000,
-          lastNightAvg: d.hrvAvg,
-          lastNight5MinHigh: d.hrvAvg + 19,
-          hrvValues: {
-            "300": d.hrvAvg - 4,
-            "3600": d.hrvAvg + 2,
-            "10800": d.hrvAvg + 7,
-            "18000": d.hrvAvg - 1,
-            "25200": d.hrvAvg + 3,
-          },
-        })),
-      },
-      {
-        stressDetails: days.map((d, i) => ({
-          userId: garminUserId,
-          summaryId: `demo-stress-${d.calendarDate}-${i}`,
-          calendarDate: d.calendarDate,
-          startTimeInSeconds: d.startTimeInSeconds,
-          startTimeOffsetInSeconds: offsetSeconds,
-          durationInSeconds: 48600,
-          timeOffsetStressLevelValues: {
-            "0": -1,
-            "1800": 18,
-            "14400": d.stressAvg - 6,
-            "28800": d.stressAvg + 8,
-            "39600": d.stressAvg + 14,
-            "46800": d.stressAvg + 4,
-          },
-          timeOffsetBodyBatteryValues: {
-            "1800": 86 - i * 2,
-            "14400": 78 - i * 2,
-            "28800": 68 - i * 3,
-            "39600": 59 - i * 3,
-            "46800": 54 - i * 2,
-          },
-        })),
-      },
-      {
-        pulseOx: days.map((d, i) => ({
-          userId: garminUserId,
-          summaryId: `demo-pulseox-${d.calendarDate}-${i}`,
-          calendarDate: d.calendarDate,
-          startTimeInSeconds: d.startTimeInSeconds,
-          startTimeOffsetInSeconds: offsetSeconds,
-          durationInSeconds: 28800,
-          onDemand: false,
-          timeOffsetSpo2Values: {
-            "3600": d.spo2Base,
-            "7200": d.spo2Base - 1,
-            "14400": d.spo2Base,
-            "21600": d.spo2Base + (d.spo2Base < 98 ? 1 : 0),
-            "28800": d.spo2Base,
-          },
-        })),
-      },
-      {
-        allDayRespiration: days.map((d, i) => ({
-          userId: garminUserId,
-          summaryId: `demo-resp-${d.calendarDate}-${i}`,
-          calendarDate: d.calendarDate,
-          startTimeInSeconds: d.startTimeInSeconds,
-          startTimeOffsetInSeconds: offsetSeconds,
-          durationInSeconds: 48600,
-          timeOffsetEpochToBreaths: {
-            "3600": round1(d.respBase - 1.1),
-            "14400": round1(d.respBase - 0.6),
-            "28800": round1(d.respBase + 0.5),
-            "39600": round1(d.respBase + 1.2),
-            "46800": round1(d.respBase + 0.2),
-          },
-        })),
-      },
-      {
-        sleeps: days.map((d, i) => ({
-          userId: garminUserId,
-          summaryId: `demo-sleep-${d.calendarDate}-${i}`,
-          calendarDate: d.calendarDate,
-          startTimeInSeconds: d.startTimeInSeconds - 25200,
-          startTimeOffsetInSeconds: offsetSeconds,
-          durationInSeconds: 26400 - i * 420,
-          deepSleepDurationInSeconds: 5100 - i * 180,
-          lightSleepDurationInSeconds: 15600 - i * 120,
-          remSleepInSeconds: 5700 - i * 120,
-          awakeDurationInSeconds: 1320 + i * 180,
-          validation: "AUTO_FINAL",
-          overallSleepScore: {
-            value: d.sleepScore,
-            qualifierKey: d.sleepQualifier,
-          },
-          timeOffsetSleepSpo2: {
-            "3600": d.spo2Base,
-            "10800": d.spo2Base - 1,
-            "18000": d.spo2Base,
-          },
-          timeOffsetSleepRespiration: {
-            "3600": round1(d.respBase - 1.2),
-            "10800": round1(d.respBase - 0.9),
-            "18000": round1(d.respBase - 1.0),
-          },
-        })),
-      },
-    ];
-  }
-
-  const today = formatDateOffsetDays(0);
-  if (scenario === "smoke_strain") {
-    // Chiang Mai haze/smoke day: lower HRV, SpO2 dip, elevated RHR, stress, and respiration
-    return [
-      {
-        dailies: [
-          {
-            userId: garminUserId,
-            summaryId: `demo-daily-${today.calendarDate}-strain-${stamp}`,
-            calendarDate: today.calendarDate,
-            startTimeInSeconds: today.startTimeInSeconds,
-            startTimeOffsetInSeconds: offsetSeconds,
-            durationInSeconds: 54000,
-            steps: 7120,
-            distanceInMeters: 5540,
-            activeKilocalories: 430,
-            bmrKilocalories: 1620,
-            floorsClimbed: 7,
-            activeTimeInSeconds: 3100,
-            moderateIntensityDurationInSeconds: 1500,
-            vigorousIntensityDurationInSeconds: 420,
-            restingHeartRateInBeatsPerMinute: 60,
-            minHeartRateInBeatsPerMinute: 55,
-            averageHeartRateInBeatsPerMinute: 79,
-            maxHeartRateInBeatsPerMinute: 159,
-            timeOffsetHeartRateSamples: {
-              "3600": 58,
-              "18000": 62,
-              "32400": 84,
-              "46800": 88,
-            },
-            averageStressLevel: 54,
-            maxStressLevel: 88,
-            stressQualifier: "stressful",
-          },
-        ],
-        hrv: [
-          {
-            userId: garminUserId,
-            summaryId: `demo-hrv-${today.calendarDate}-strain-${stamp}`,
-            calendarDate: today.calendarDate,
-            startTimeInSeconds: today.startTimeInSeconds - 21600,
-            startTimeOffsetInSeconds: offsetSeconds,
-            durationInSeconds: 25200,
-            lastNightAvg: 44,
-            lastNight5MinHigh: 57,
-            hrvValues: {
-              "3600": 42,
-              "10800": 46,
-              "18000": 43,
-              "24000": 45,
-            },
-          },
-        ],
-        pulseOx: [
-          {
-            userId: garminUserId,
-            summaryId: `demo-pulseox-${today.calendarDate}-strain-${stamp}`,
-            calendarDate: today.calendarDate,
-            startTimeInSeconds: today.startTimeInSeconds,
-            startTimeOffsetInSeconds: offsetSeconds,
-            durationInSeconds: 32400,
-            onDemand: false,
-            timeOffsetSpo2Values: {
-              "3600": 95,
-              "10800": 93,
-              "18000": 94,
-              "28800": 94,
-            },
-          },
-        ],
-        allDayRespiration: [
-          {
-            userId: garminUserId,
-            summaryId: `demo-resp-${today.calendarDate}-strain-${stamp}`,
-            calendarDate: today.calendarDate,
-            startTimeInSeconds: today.startTimeInSeconds,
-            startTimeOffsetInSeconds: offsetSeconds,
-            durationInSeconds: 54000,
-            timeOffsetEpochToBreaths: {
-              "3600": 16.8,
-              "18000": 17.9,
-              "36000": 19.2,
-              "50400": 18.6,
-            },
-          },
-        ],
-        stressDetails: [
-          {
-            userId: garminUserId,
-            summaryId: `demo-stress-${today.calendarDate}-strain-${stamp}`,
-            calendarDate: today.calendarDate,
-            startTimeInSeconds: today.startTimeInSeconds,
-            startTimeOffsetInSeconds: offsetSeconds,
-            durationInSeconds: 54000,
-            timeOffsetStressLevelValues: {
-              "3600": 41,
-              "18000": 56,
-              "36000": 67,
-              "50400": 58,
-            },
-            timeOffsetBodyBatteryValues: {
-              "3600": 62,
-              "18000": 48,
-              "36000": 34,
-              "50400": 29,
-            },
-          },
-        ],
-        sleeps: [
-          {
-            userId: garminUserId,
-            summaryId: `demo-sleep-${today.calendarDate}-strain-${stamp}`,
-            calendarDate: today.calendarDate,
-            startTimeInSeconds: today.startTimeInSeconds - 23400,
-            startTimeOffsetInSeconds: offsetSeconds,
-            durationInSeconds: 21900,
-            deepSleepDurationInSeconds: 3300,
-            lightSleepDurationInSeconds: 14100,
-            remSleepInSeconds: 4500,
-            awakeDurationInSeconds: 2640,
-            validation: "AUTO_FINAL",
-            overallSleepScore: {
-              value: 58,
-              qualifierKey: "POOR",
-            },
-            timeOffsetSleepSpo2: {
-              "3600": 95,
-              "10800": 93,
-              "18000": 94,
-            },
-            timeOffsetSleepRespiration: {
-              "3600": 16.9,
-              "10800": 17.4,
-              "18000": 17.1,
-            },
-          },
-        ],
-      },
-    ];
-  }
-
-  // normal_sync: well-recovered daytime watch sync
-  return [
-    {
-      dailies: [
-        {
-          userId: garminUserId,
-          summaryId: `demo-daily-${today.calendarDate}-sync-${stamp}`,
-          calendarDate: today.calendarDate,
-          startTimeInSeconds: today.startTimeInSeconds,
-          startTimeOffsetInSeconds: offsetSeconds,
-          durationInSeconds: 57600,
-          steps: 9480,
-          distanceInMeters: 7490,
-          activeKilocalories: 560,
-          bmrKilocalories: 1620,
-          floorsClimbed: 10,
-          activeTimeInSeconds: 4200,
-          moderateIntensityDurationInSeconds: 2280,
-          vigorousIntensityDurationInSeconds: 960,
-          restingHeartRateInBeatsPerMinute: 51,
-          minHeartRateInBeatsPerMinute: 47,
-          averageHeartRateInBeatsPerMinute: 66,
-          maxHeartRateInBeatsPerMinute: 152,
-          timeOffsetHeartRateSamples: {
-            "3600": 50,
-            "18000": 55,
-            "36000": 72,
-            "54000": 68,
-          },
-          averageStressLevel: 25,
-          maxStressLevel: 58,
-          stressQualifier: "balanced",
-        },
-      ],
-      hrv: [
-        {
-          userId: garminUserId,
-          summaryId: `demo-hrv-${today.calendarDate}-sync-${stamp}`,
-          calendarDate: today.calendarDate,
-          startTimeInSeconds: today.startTimeInSeconds - 21600,
-          startTimeOffsetInSeconds: offsetSeconds,
-          durationInSeconds: 28200,
-          lastNightAvg: 68,
-          lastNight5MinHigh: 86,
-          hrvValues: {
-            "3600": 65,
-            "10800": 71,
-            "18000": 69,
-            "25200": 67,
-          },
-        },
-      ],
-      pulseOx: [
-        {
-          userId: garminUserId,
-          summaryId: `demo-pulseox-${today.calendarDate}-sync-${stamp}`,
-          calendarDate: today.calendarDate,
-          startTimeInSeconds: today.startTimeInSeconds,
-          startTimeOffsetInSeconds: offsetSeconds,
-          durationInSeconds: 28800,
-          onDemand: false,
-          timeOffsetSpo2Values: {
-            "3600": 98,
-            "10800": 98,
-            "18000": 99,
-            "28800": 98,
-          },
-        },
-      ],
-      allDayRespiration: [
-        {
-          userId: garminUserId,
-          summaryId: `demo-resp-${today.calendarDate}-sync-${stamp}`,
-          calendarDate: today.calendarDate,
-          startTimeInSeconds: today.startTimeInSeconds,
-          startTimeOffsetInSeconds: offsetSeconds,
-          durationInSeconds: 57600,
-          timeOffsetEpochToBreaths: {
-            "3600": 13.4,
-            "18000": 14.1,
-            "36000": 14.8,
-            "54000": 14.2,
-          },
-        },
-      ],
-      stressDetails: [
-        {
-          userId: garminUserId,
-          summaryId: `demo-stress-${today.calendarDate}-sync-${stamp}`,
-          calendarDate: today.calendarDate,
-          startTimeInSeconds: today.startTimeInSeconds,
-          startTimeOffsetInSeconds: offsetSeconds,
-          durationInSeconds: 57600,
-          timeOffsetStressLevelValues: {
-            "3600": 16,
-            "18000": 24,
-            "36000": 32,
-            "54000": 27,
-          },
-          timeOffsetBodyBatteryValues: {
-            "3600": 91,
-            "18000": 82,
-            "36000": 71,
-            "54000": 66,
-          },
-        },
-      ],
-      sleeps: [
-        {
-          userId: garminUserId,
-          summaryId: `demo-sleep-${today.calendarDate}-sync-${stamp}`,
-          calendarDate: today.calendarDate,
-          startTimeInSeconds: today.startTimeInSeconds - 27000,
-          startTimeOffsetInSeconds: offsetSeconds,
-          durationInSeconds: 28200,
-          deepSleepDurationInSeconds: 5820,
-          lightSleepDurationInSeconds: 16200,
-          remSleepInSeconds: 6180,
-          awakeDurationInSeconds: 960,
-          validation: "AUTO_FINAL",
-          overallSleepScore: {
-            value: 87,
-            qualifierKey: "GOOD",
-          },
-          timeOffsetSleepSpo2: {
-            "3600": 98,
-            "10800": 98,
-            "18000": 99,
-          },
-          timeOffsetSleepRespiration: {
-            "3600": 13.5,
-            "10800": 13.8,
-            "18000": 13.6,
-          },
-        },
-      ],
-    },
-  ];
 }

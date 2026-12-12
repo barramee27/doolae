@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import {
   action,
@@ -72,7 +72,6 @@ interface WaqiSearchResponse {
 
 export interface ParsedWaqiReading {
   requestedLocation: string;
-  tokenMode: "live" | "demo";
   aqi: number;
   dominantPollutant?: string;
   stationIdx?: number;
@@ -181,9 +180,12 @@ export async function fetchWaqiFeed(
   params: { location?: string; lat?: number; lng?: number },
   rawTokenInput?: string,
 ): Promise<ParsedWaqiReading> {
-  const rawToken = rawTokenInput?.trim();
-  const tokenMode: "live" | "demo" = rawToken ? "live" : "demo";
-  const token = rawToken || "demo";
+  const token = rawTokenInput?.trim();
+  if (!token) {
+    throw new ConvexError(
+      "AQICN_TOKEN is not configured in Convex environment variables. Get a free token at https://aqicn.org/data-platform/token/ and run: npx convex env set AQICN_TOKEN '<your-token>'",
+    );
+  }
 
   let feedSegment: string;
   let requestedLocation: string;
@@ -199,9 +201,7 @@ export async function fetchWaqiFeed(
     requestedLocation = cleaned;
   }
 
-  // WAQI's official "demo" token serves the live Shanghai feed regardless of city.
-  const effectiveSegment = tokenMode === "demo" ? "shanghai" : feedSegment;
-  const url = `${WAQI_FEED_BASE}/${effectiveSegment}/?token=${encodeURIComponent(token)}`;
+  const url = `${WAQI_FEED_BASE}/${feedSegment}/?token=${encodeURIComponent(token)}`;
 
   const resp = await fetch(url, {
     method: "GET",
@@ -209,7 +209,7 @@ export async function fetchWaqiFeed(
   });
 
   if (!resp.ok) {
-    throw new Error(`AQICN API request failed with HTTP ${resp.status}`);
+    throw new ConvexError(`AQICN API request failed with HTTP ${resp.status}.`);
   }
 
   const json = (await resp.json()) as WaqiResponse;
@@ -218,13 +218,15 @@ export async function fetchWaqiFeed(
       typeof json.data === "string"
         ? json.data
         : "Unknown AQICN error response";
-    throw new Error(`AQICN API error: ${errMsg}`);
+    throw new ConvexError(`AQICN API error: ${errMsg}`);
   }
 
   const data = json.data;
   const aqiNum = Number(data.aqi);
   if (!Number.isFinite(aqiNum)) {
-    throw new Error("AQICN station returned a non-numeric AQI reading.");
+    throw new ConvexError(
+      "AQICN station returned a non-numeric AQI reading.",
+    );
   }
 
   const iaqi = data.iaqi ?? {};
@@ -267,7 +269,6 @@ export async function fetchWaqiFeed(
 
   return {
     requestedLocation,
-    tokenMode,
     aqi: Math.round(aqiNum),
     dominantPollutant: data.dominentpol,
     stationIdx: data.idx,
@@ -296,10 +297,13 @@ export async function fetchWaqiFeed(
 export async function searchWaqiStations(
   keyword: string,
   rawTokenInput?: string,
-): Promise<{ tokenMode: "live" | "demo"; stations: WaqiStationSearchResult[] }> {
-  const rawToken = rawTokenInput?.trim();
-  const tokenMode: "live" | "demo" = rawToken ? "live" : "demo";
-  const token = rawToken || "demo";
+): Promise<{ stations: WaqiStationSearchResult[] }> {
+  const token = rawTokenInput?.trim();
+  if (!token) {
+    throw new ConvexError(
+      "AQICN_TOKEN is not configured in Convex environment variables. Run: npx convex env set AQICN_TOKEN '<your-token>'",
+    );
+  }
   const normalized = keyword
     .trim()
     .replace(/^@?\d+$/, "")
@@ -350,7 +354,7 @@ export async function searchWaqiStations(
     return 0;
   });
 
-  return { tokenMode, stations: stations.slice(0, 10) };
+  return { stations: stations.slice(0, 10) };
 }
 
 const forecastDayValidator = v.object({
@@ -364,7 +368,6 @@ export const saveAirQualityReading = internalMutation({
   args: {
     userId: v.string(),
     requestedLocation: v.string(),
-    tokenMode: v.union(v.literal("live"), v.literal("demo")),
     aqi: v.number(),
     dominantPollutant: v.optional(v.string()),
     stationIdx: v.optional(v.number()),
@@ -401,6 +404,10 @@ export const saveAirQualityReading = internalMutation({
   },
 });
 
+/**
+ * Fetches live Air Quality data from https://aqicn.org/api (api.waqi.info/feed).
+ * Requires a real AQICN_TOKEN configured in Convex environment variables.
+ */
 export const refreshAirQuality = action({
   args: {
     userId: v.string(),
@@ -414,7 +421,6 @@ export const refreshAirQuality = action({
   ): Promise<{
     aqi: number;
     stationName: string;
-    tokenMode: "live" | "demo";
   }> => {
     const parsed = await fetchWaqiFeed(
       { location: args.location, lat: args.lat, lng: args.lng },
@@ -429,7 +435,6 @@ export const refreshAirQuality = action({
     return {
       aqi: parsed.aqi,
       stationName: parsed.stationName,
-      tokenMode: parsed.tokenMode,
     };
   },
 });
@@ -442,7 +447,6 @@ export const searchStations = action({
     _ctx,
     { keyword },
   ): Promise<{
-    tokenMode: "live" | "demo";
     stations: WaqiStationSearchResult[];
   }> => {
     return await searchWaqiStations(keyword, env.AQICN_TOKEN);

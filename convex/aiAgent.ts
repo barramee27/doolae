@@ -298,7 +298,7 @@ function buildSystemInstruction(snapshot: {
     `Sensitivity Drivers: ${ctx.sensitivityReasons.join("; ")}`,
     ctx.connected
       ? `Biometrics: RHR ${ctx.restingHrBpm ?? "—"} bpm (baseline ${ctx.restingHrBaselineBpm ?? "—"}), Overnight HRV ${ctx.hrvLastNightMs ?? "—"} ms (${ctx.hrvTrend}, 7d avg ${ctx.hrv7DayAvgMs ?? "—"} ms), SpO2 avg ${ctx.spo2AvgPct ?? "—"}% (min ${ctx.spo2MinPct ?? "—"}%), Resp ${ctx.respirationAvgBpm ?? "—"} brpm, Stress ${ctx.stressAvg ?? "—"}/100, Body Battery ${ctx.bodyBatteryLatest ?? "—"}/100, Sleep ${ctx.sleepDurationHours ?? "—"}h (score ${ctx.sleepScore ?? "—"}/100).`
-      : "Biometrics: Not connected yet (user can connect Garmin or Demo Mode in the app).",
+      : "Biometrics: Not connected yet (user can connect Garmin via Personal API or OAuth 2.0 in the Garmin & Dev tab).",
     "",
     r
       ? `Live Air Quality (${r.stationName}): US AQI ${r.aqi}, PM2.5 AQI ${r.pm25 ?? "—"}, PM10 ${r.pm10 ?? "—"}, O3 ${r.o3 ?? "—"}, Temp ${r.temperatureC ?? "—"}°C, Humidity ${r.humidityPct ?? "—"}%, Wind ${r.windMs ?? "—"} m/s, Time ${r.measuredAt ?? "recent"}.`

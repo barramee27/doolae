@@ -12,6 +12,8 @@ const app = defineApp({
     GARMIN_CONSUMER_KEY: v.optional(v.string()),
     GARMIN_CONSUMER_SECRET: v.optional(v.string()),
     GARMIN_WEBHOOK_TOKEN: v.optional(v.string()),
+    GARMIN_PERSONAL_API_KEY: v.optional(v.string()),
+    GARMIN_PERSONAL_API_BASE_URL: v.optional(v.string()),
     APP_URL: v.optional(v.string()),
     AQICN_TOKEN: v.optional(v.string()),
     GEMINI_API_KEY: v.optional(v.string()),

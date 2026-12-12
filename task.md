@@ -2,32 +2,31 @@
 
 ## Scope
 
-1. **Phase 1 (Complete)**: Garmin Connect Health API integration (OAuth 2.0 PKCE + Push/Ping webhooks + automatic Demo Mode + reactive `userContext`) paired with AQICN air-quality readings.
-2. **Phase 2 (Complete)**: Full platform upgrade with live AQICN API token (Chiang Mai presets, live station search, multi-day PM2.5 forecast, hourly cron), Gemini AI Coach (`gemini-3.5-flash-lite`) with 4 native Convex-backed tools and bilingual EN/TH structured daily briefings, Health Profile & 1-Tap Symptom Check-ins, WHO 24h PM2.5 Exposure Calculator, and a consumer-first 4-tab UI.
+1. **PR #1 (Merged)**: Initial Garmin Connect Health API OAuth 2.0 PKCE + webhooks + AQICN personalization.
+2. **PR #2 (Merged)**: Production-only **Garmin Connect Personal API** (`https://personal.connectapi.garmin.com`) + complete removal of all mock/demo data and strict `AQICN_TOKEN` enforcement.
+3. **PR #3 (Current)**: Full platform upgrade cleanly integrated on top of production Garmin Personal API:
+   - Live AQICN Chiang Mai presets, live station search, multi-day PM2.5 forecast chart, and hourly auto-refresh cron
+   - Gemini AI Coach (`gemini-3.5-flash-lite`) with 4 live Convex-backed tools, strict automatic EN/TH bilingual switching, and EN/TH structured Daily Briefings
+   - 3-step **Create Account, Medical Record & AI Precision Context** wizard (`AccountSetupModal.tsx`) + **Sign In by Email** recovery (`userProfiles.by_email`)
+   - WHO 24h PM2.5 Exposure Calculator, Health Profile sensitivity rules (age, smoking, conditions, 24h symptoms), and consumer-first 4-tab UI
 
 ## Checklist
 
 - [x] Configure live `AQICN_TOKEN` and `GEMINI_API_KEY` as Convex environment variables
-- [x] Extend Convex schema (`airQualityReadings` forecasts/wind/pressure, `userProfiles`, `symptomLogs`, `agentMessages`, `dailyBriefings`)
-- [x] Upgrade `computeUserContext` with health profile conditions, 24h symptoms, and custom AQI ceiling + add EPA PM2.5 µg/m³ & WHO 24h exposure estimator
-- [x] Implement `convex/profile.ts` (profile & symptom check-in queries/mutations)
-- [x] Upgrade `convex/airQuality.ts` with live WAQI station search, multi-day forecast parsing, PM2.5 exposure integration, and hourly auto-refresh cron
-- [x] Implement `convex/aiAgent.ts` with `gemini-3.5-flash-lite`, 4 native tool-calling actions (`fetch_city_air_quality`, `search_local_stations`, `update_health_profile`, `log_symptom_checkin`), automatic EN/TH language detection, and EN/TH Daily Briefings
-- [x] Build upgraded tabbed UI (`HeroStatusBanner`, `AiBriefingCard`, `AiCoachPanel`, `HealthProfileAndExposurePanel`, upgraded `UserContextAndAqiPanel`, `App.tsx`, `index.css`)
-- [x] Verify live AQICN feeds, live station search (`chiang mai` → 10 stations including City Hall AQI 93, Yupparaj AQI 66), and multi-day PM2.5 forecast
-- [x] Verify Gemini Daily Briefing (EN), English multi-tool calling (`update_health_profile` + `log_symptom_checkin` persisting live to Convex), and automatic Thai follow-up response
-- [x] Verify `npm run build` and `npx tsc --noEmit` with 0 errors and zero unhandled browser errors
-- [x] Build Create Account, Medical Record & AI Precision Context 3-step wizard (`AccountSetupModal.tsx`), `by_email` sign-in recovery, age/smoking sensitivity rules, and full Gemini prompt + tool integration
+- [x] Extend Convex schema (`airQualityReadings` forecasts/wind/pressure, `userProfiles` with medical/AI context & `by_email` index, `symptomLogs`, `agentMessages`, `dailyBriefings`) while preserving PR #2's production-only Garmin schema (`garminPersonalKeys`, `mode: "personal" | "oauth"`, `source: "garmin"`)
+- [x] Upgrade `computeUserContext` with health profile conditions, age ≥ 65 / ≤ 12, smoking status, 24h symptoms, and custom AQI ceiling + EPA PM2.5 µg/m³ & WHO 24h exposure estimator
+- [x] Implement `convex/profile.ts` (account/medical/AI context profile upsert, `signInByEmail`, and symptom check-in journal)
+- [x] Upgrade `convex/airQuality.ts` with live WAQI station search, multi-day forecast parsing, PM2.5 exposure integration, hourly auto-refresh cron, and strict `AQICN_TOKEN` `ConvexError` validation
+- [x] Implement `convex/aiAgent.ts` with `gemini-3.5-flash-lite`, 4 native tool-calling actions, full account/medical record grounding, automatic EN/TH language detection, and EN/TH Daily Briefings
+- [x] Build 3-step `AccountSetupModal.tsx` wizard + 4-tab consumer UI (`HeroStatusBanner`, `AiBriefingCard`, `AiCoachPanel`, `HealthProfileAndExposurePanel`, `UserContextAndAqiPanel`, `App.tsx`)
+- [x] Merge `origin/main` (PR #2) cleanly, resolve all conflicts, preserve zero mock/demo paths, and verify `npm run typecheck && npm run build` with 0 errors
 - [x] Update `README.md`, `files.md`, `changelog.md`, and `task.md`
 
-## Verification Results (Phase 2)
+## Verification Results
 
-- `npm run build && npx tsc --noEmit`: passed cleanly (`dist/` built in 1.67s, 0 TypeScript errors).
-- Live AQICN verification:
-  - Chiang Mai station loaded live (`AQI 66`, PM2.5 forecast peaking at `124` over next 48h, Thailand PCD + WAQI attribution).
-  - Live `Find Stations` returned 10 real Chiang Mai monitors (`Chiang Mai AQI 66`, `City Hall, Chiangmai AQI 93`, `Yupparaj Wittayalai School AQI 66`, etc.).
-- Live Gemini (`gemini-3.5-flash-lite`) verification:
-  - **Overview → Briefing (EN)**: Generated 4-part personalized action plan referencing live Chiang Mai AQI 66, 48h forecast 123–124, Garmin HRV 44ms (-30.4%), Body Battery 29/100, RHR +8 bpm, N95 mask, and HEPA purifier.
-  - **AI Coach → English multi-tool turn**: Invoked `update_health_profile` (`asthma · runner`) and `log_symptom_checkin` (`dry_throat · mild`), replying in clear English with personalized plan and safety note.
-  - **AI Coach → Thai follow-up**: Automatically replied in natural Thai referencing all live Garmin + Chiang Mai + asthma + dry throat context.
-  - **Health & Exposure tab**: Confirmed persisted `Asthma` profile state, `dry throat (mild)` symptom log stamped with `AQI 66 · HRV 44ms · SpO2 94%`, and live WHO 24h PM2.5 exposure (`0.2× WHO limit`, `-44%` mask/HEPA reduction).
+- `npm run typecheck` (`tsc -b --noEmit && tsc -p convex/tsconfig.json --noEmit`): passed with 0 errors after merging `origin/main`.
+- `npm run build`: passed cleanly (`dist/` built in 1.67s).
+- End-to-end live browser verification:
+  - Create Account 3-step wizard (`AI Precision: 100%`) + Sign In by Email recovery verified.
+  - Gemini AI Coach personalized response citing exact name, age, medications/inhaler, HR cap, commute, live Chiang Mai AQI, and multi-tool calling (`update_health_profile`, `log_symptom_checkin`, `search_local_stations`) + automatic Thai switching verified.
+  - Live Chiang Mai AQI + 10-station search + multi-day PM2.5 forecast + WHO 24h PM2.5 exposure calculator verified.

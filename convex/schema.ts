@@ -8,8 +8,9 @@ const connectionStatus = v.union(
   v.literal("needs_reauth"),
 );
 
-const connectionMode = v.union(v.literal("live"), v.literal("demo"));
-const dataSource = v.union(v.literal("garmin"), v.literal("demo"));
+// "personal" = Garmin Connect Personal API (self-serve key, works locally & in prod)
+// "oauth"    = Garmin Connect Developer Program OAuth 2.0 PKCE + Push/Ping webhooks
+const connectionMode = v.union(v.literal("personal"), v.literal("oauth"));
 
 export default defineSchema({
   garminOAuthStates: defineTable({
@@ -23,7 +24,7 @@ export default defineSchema({
     .index("by_state", ["state"])
     .index("by_expires_at", ["expiresAt"]),
 
-  // Server-side only: never returned by any public query.
+  // Server-side only: Business OAuth 2.0 access & refresh tokens. Never returned by any public query.
   garminTokens: defineTable({
     userId: v.string(),
     garminUserId: v.string(),
@@ -39,6 +40,17 @@ export default defineSchema({
     .index("by_garmin_user", ["garminUserId"])
     .index("by_expires_at", ["expiresAt"]),
 
+  // Server-side only: Personal API key & cached 24h JWT bearer token. Never returned by any public query.
+  garminPersonalKeys: defineTable({
+    userId: v.string(),
+    garminUserId: v.string(),
+    apiKey: v.optional(v.string()),
+    usesEnvKey: v.boolean(),
+    accessToken: v.string(),
+    tokenExpiresAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_user", ["userId"]),
+
   garminConnections: defineTable({
     userId: v.string(),
     garminUserId: v.string(),
@@ -52,7 +64,8 @@ export default defineSchema({
     updatedAt: v.number(),
   })
     .index("by_user", ["userId"])
-    .index("by_garmin_user", ["garminUserId"]),
+    .index("by_garmin_user", ["garminUserId"])
+    .index("by_mode_status", ["mode", "status"]),
 
   garminDailies: defineTable({
     userId: v.string(),
@@ -79,7 +92,7 @@ export default defineSchema({
     averageStressLevel: v.optional(v.number()),
     maxStressLevel: v.optional(v.number()),
     stressQualifier: v.optional(v.string()),
-    source: dataSource,
+    source: v.literal("garmin"),
     ingestedAt: v.number(),
   })
     .index("by_user_date", ["userId", "calendarDate"])
@@ -93,8 +106,10 @@ export default defineSchema({
     startTimeInSeconds: v.optional(v.number()),
     lastNightAvgMs: v.optional(v.number()),
     lastNight5MinHighMs: v.optional(v.number()),
+    weeklyAvgMs: v.optional(v.number()),
+    status: v.optional(v.string()),
     readingCount: v.optional(v.number()),
-    source: dataSource,
+    source: v.literal("garmin"),
     ingestedAt: v.number(),
   })
     .index("by_user_date", ["userId", "calendarDate"])
@@ -115,7 +130,7 @@ export default defineSchema({
     bodyBatteryMax: v.optional(v.number()),
     bodyBatteryLatest: v.optional(v.number()),
     sampleCount: v.optional(v.number()),
-    source: dataSource,
+    source: v.literal("garmin"),
     ingestedAt: v.number(),
   })
     .index("by_user_date", ["userId", "calendarDate"])
@@ -133,7 +148,7 @@ export default defineSchema({
     latestSpo2: v.optional(v.number()),
     onDemand: v.optional(v.boolean()),
     sampleCount: v.optional(v.number()),
-    source: dataSource,
+    source: v.literal("garmin"),
     ingestedAt: v.number(),
   })
     .index("by_user_date", ["userId", "calendarDate"])
@@ -150,7 +165,7 @@ export default defineSchema({
     maxBreathsPerMin: v.optional(v.number()),
     latestBreathsPerMin: v.optional(v.number()),
     sampleCount: v.optional(v.number()),
-    source: dataSource,
+    source: v.literal("garmin"),
     ingestedAt: v.number(),
   })
     .index("by_user_date", ["userId", "calendarDate"])
@@ -172,7 +187,7 @@ export default defineSchema({
     averageSleepSpo2: v.optional(v.number()),
     averageSleepRespiration: v.optional(v.number()),
     validation: v.optional(v.string()),
-    source: dataSource,
+    source: v.literal("garmin"),
     ingestedAt: v.number(),
   })
     .index("by_user_date", ["userId", "calendarDate"])
@@ -184,12 +199,13 @@ export default defineSchema({
     deliveryType: v.union(
       v.literal("push"),
       v.literal("ping"),
+      v.literal("personal_pull"),
       v.literal("deregistration"),
       v.literal("permissions"),
     ),
     summaryType: v.string(),
     itemCount: v.number(),
-    source: dataSource,
+    source: v.literal("garmin"),
     status: v.union(
       v.literal("ingested"),
       v.literal("queued"),
@@ -205,7 +221,6 @@ export default defineSchema({
   airQualityReadings: defineTable({
     userId: v.string(),
     requestedLocation: v.string(),
-    tokenMode: connectionMode,
     aqi: v.number(),
     dominantPollutant: v.optional(v.string()),
     stationIdx: v.optional(v.number()),

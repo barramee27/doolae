@@ -1,24 +1,26 @@
-# doolae — Personal Air-Quality AI Assistant (Garmin + Live AQICN + Gemini)
+# doolae — Personal Air-Quality AI Assistant (Production Garmin + Live AQICN + Gemini)
 
-**doolae** (ดูแล) is a personal air-quality and wearable-health AI assistant built for Chiang Mai and beyond. It combines:
+**doolae** (ดูแล) is a personal air-quality and wearable-health AI assistant built on **Convex + Vite + React + TypeScript**. It combines:
 
-- **Live Air Quality (`AQICN / WAQI API`)**: Real-time station feeds (`chiang-mai`, Chiang Mai City Hall, Yupparaj, Chiang Rai, Bangkok, Phuket, GPS, or any global station), live neighborhood station search & comparison, multi-day PM2.5 forecast chart, and hourly auto-refresh cron.
-- **Gemini Tool-Calling AI Coach (`gemini-3.5-flash-lite`)**: Conversational bilingual assistant (auto-detects **English** & **ภาษาไทย**) grounded in your live AQICN reading, PM2.5 forecast, Garmin biometrics, health profile, and symptom check-ins — with native tool calling (`fetch_city_air_quality`, `search_local_stations`, `update_health_profile`, `log_symptom_checkin`) and structured **AI Daily Briefings** (EN & TH).
-- **Garmin Connect Health API Integration**: OAuth 2.0 PKCE (`S256`), Push & Ping/Pull webhook ingestion, automatic Demo Mode routed through the real `/api/garmin/webhooks` endpoint, and reactive `userContext` cardiopulmonary sensitivity scoring.
-- **Health Profile, 1-Tap Symptom Check-ins & WHO PM2.5 Exposure Calculator**: Combines conditions (`asthma`, `allergic_rhinitis`, `sensitive_airways`, `cardiovascular`, `pregnancy`), mask filtration (`N95`, `KF94`, `surgical`), home HEPA air purifier, and outdoor minutes to compute effective 24h PM2.5 exposure vs. the WHO 15 µg/m³ guideline.
+- **Real Garmin Connect Integration (Zero Mock/Demo Data)**:
+  1. **Garmin Connect Personal API** (`https://personal.connectapi.garmin.com`) — official self-serve API key flow for individual accounts (works immediately on `localhost` with zero partner review and no webhook tunnel).
+  2. **Garmin Connect Developer Program Health API** — OAuth 2.0 with PKCE (`S256`) + Push, Ping/Pull, Deregistration, and User Permissions webhooks for multi-user production deployments.
+- **Live Air Quality (`AQICN / WAQI API`)**: Real-time station feeds requiring a real `AQICN_TOKEN` (no demo fallback), Chiang Mai & Thailand quick presets, live neighborhood station search & comparison, multi-day PM2.5 forecast chart, and hourly auto-refresh cron.
+- **Gemini Tool-Calling AI Coach (`gemini-3.5-flash-lite`)**: Bilingual conversational assistant (strictly auto-matching **English** & **ภาษาไทย**) grounded in your account, medical record, medications, fitness goals, daily commute, Garmin biometrics, and live AQICN feed — with 4 live Convex-backed tools (`fetch_city_air_quality`, `search_local_stations`, `update_health_profile`, `log_symptom_checkin`) and structured EN/TH **AI Daily Briefings**.
+- **Account, Medical Record & WHO PM2.5 Exposure**: 3-step account onboarding wizard (Name, Email sign-in recovery, Age, Conditions, Medications/Inhalers, Allergies, Doctor's Notes, Fitness Goals, Commute Routine, Custom AI Rules), 1-tap symptom journal, and EPA-breakpoint WHO 24h PM2.5 exposure calculator.
 
 ## Stack
 
-- **Backend**: [Convex](https://docs.convex.dev/) (indexed schema, reactive queries, mutations, internal actions, HTTP actions, cron jobs, typed `env`)
-- **Frontend**: Vite + React 19 + TypeScript
-- **Hosting**: `@convex-dev/static-hosting` mounted at `/`, with app HTTP actions namespaced under `/api` (`defineApp({ httpPrefix: "/api" })`)
-- **AI Agent**: Google Gemini API (`generativelanguage.googleapis.com/v1beta`, default model `gemini-3.5-flash-lite` with native function calling)
+- **Backend**: [Convex](https://docs.convex.dev/) (indexed schema, reactive queries, mutations, actions, HTTP actions, cron jobs, typed `env`)
+- **Frontend**: Vite 6 + React 19 + TypeScript
+- **Hosting**: `@convex-dev/static-hosting` mounted at `/`, with app HTTP actions under `/api` (`defineApp({ httpPrefix: "/api" })`)
+- **AI Agent**: Google Gemini API (`generativelanguage.googleapis.com/v1beta`, default model `gemini-3.5-flash-lite`)
 - **Air Quality API**: [AQICN / World Air Quality Index JSON API](https://aqicn.org/api/) (`https://api.waqi.info/feed/...` and `/search/`)
-- **Wearable API**: Garmin Connect Developer Program — Health API (OAuth 2.0 PKCE, Push & Ping/Pull webhooks, Deregistration & User Permissions webhooks)
+- **Wearable APIs**: Garmin Connect Personal API + Garmin Connect Developer Program OAuth 2.0 PKCE & Webhooks
 
 ---
 
-## Local Development (No Convex Login Required)
+## Local Setup (Step by Step)
 
 ### 1. Install dependencies
 
@@ -26,34 +28,39 @@
 npm install
 ```
 
-### 2. Start the anonymous local Convex backend
+### 2. Start the local Convex backend
 
-Run a one-shot push (generates `convex/_generated/*` and `.env.local`):
-
-```bash
-CONVEX_AGENT_MODE=anonymous npx convex dev --once
-```
-
-Or keep the local Convex dev server running continuously in Terminal 1:
+In Terminal 1:
 
 ```bash
 CONVEX_AGENT_MODE=anonymous npx convex dev
 ```
 
-This runs the Convex client endpoint at `http://127.0.0.1:3210` and the Convex HTTP actions endpoint at `http://127.0.0.1:3211`.
+This runs the local Convex backend at `http://127.0.0.1:3210` and HTTP actions at `http://127.0.0.1:3211`.
 
 ### 3. Configure Live AQICN & Gemini API Keys
 
-Set your API keys securely as Convex environment variables (never hardcoded in source):
-
 ```bash
-CONVEX_AGENT_MODE=anonymous npx convex env set AQICN_TOKEN 'your-waqi-api-token'
+CONVEX_AGENT_MODE=anonymous npx convex env set AQICN_TOKEN 'your-aqicn-token'
 CONVEX_AGENT_MODE=anonymous npx convex env set GEMINI_API_KEY 'your-gemini-api-key'
 # Optional model override (defaults to gemini-3.5-flash-lite):
 # CONVEX_AGENT_MODE=anonymous npx convex env set GEMINI_MODEL 'gemini-3.5-flash-lite'
 ```
 
-### 4. Start the Vite frontend
+### 4. Connect your real Garmin Personal API Key
+
+1. Sign in to [Garmin Connect Web → Account Settings](https://connect.garmin.com/modern/settings).
+2. Open **Personal API Key** and select **Create Key**.
+3. Copy the key immediately (Garmin only displays it once).
+
+You can either:
+- **Paste it directly** into the **"Connect your Garmin"** card in the **Garmin & Dev** tab (stored server-side only in `garminPersonalKeys`, never returned by any query), **OR**
+- **Set it as a Convex environment variable**:
+  ```bash
+  npx convex env set GARMIN_PERSONAL_API_KEY 'your-personal-api-key'
+  ```
+
+### 5. Start the Vite frontend
 
 In Terminal 2:
 
@@ -61,9 +68,9 @@ In Terminal 2:
 npm run dev
 ```
 
-Open `http://localhost:5173`. Without Garmin OAuth env vars set, the app automatically runs in **Garmin Demo Mode** and sends realistic multi-day Garmin Push JSON payloads through the real `POST /api/garmin/webhooks` HTTP ingestion endpoint.
+Open `http://localhost:5173`. Complete the 3-step **Create Account** wizard to save your name, age, medical record, medications, and AI precision context, then explore your personalized live Chiang Mai AQI, Gemini AI Coach, WHO PM2.5 Exposure Calculator, and real Garmin metrics.
 
-### 5. Typecheck and production build
+### 6. Typecheck & Production Build
 
 ```bash
 npm run typecheck
@@ -81,55 +88,56 @@ npx convex login
 npm run deploy
 ```
 
-`npm run deploy` executes `npx @convex-dev/static-hosting deploy`, building `dist/` with your production `VITE_CONVEX_URL`, deploying `convex/`, and uploading static frontend assets to Convex storage.
+`npm run deploy` runs `npx @convex-dev/static-hosting deploy`, building `dist/`, deploying `convex/`, and uploading static frontend assets to Convex storage at `https://<deployment>.convex.site/` alongside HTTP actions at `https://<deployment>.convex.site/api/...`.
 
 ---
 
 ## Convex Environment Variables
 
-Set these per deployment via the Convex Dashboard or CLI (`npx convex env set NAME 'value'`):
+Set per deployment via the Convex Dashboard or CLI (`npx convex env set NAME 'value'`):
 
-| Variable | Required? | Purpose |
+| Variable | When Needed | Purpose |
 | --- | --- | --- |
-| `AQICN_TOKEN` | Recommended | Live token from [aqicn.org/data-platform/token](https://aqicn.org/data-platform/token/). Enables live global & Chiang Mai station feeds, forecasts, and station search. |
-| `GEMINI_API_KEY` | Recommended | Google AI Studio / Gemini API key enabling the tool-calling AI Coach and structured Daily Briefings (EN & TH). |
+| `AQICN_TOKEN` | Required for live AQI | Free API token from [aqicn.org/data-platform/token](https://aqicn.org/data-platform/token/). Enables live station feeds, forecasts, and local station search (no demo fallback). |
+| `GEMINI_API_KEY` | Required for AI Coach | Google AI Studio / Gemini API key powering the tool-calling AI Coach and EN/TH Daily Briefings. |
 | `GEMINI_MODEL` | Optional | Gemini model override (defaults to `gemini-3.5-flash-lite`). |
-| `GARMIN_CLIENT_ID` | Optional (enables Live OAuth) | Garmin OAuth 2.0 Client ID (alias: `GARMIN_CONSUMER_KEY` accepted). If absent, automatic Demo Mode is enabled. |
-| `GARMIN_CLIENT_SECRET` | Optional (enables Live OAuth) | Garmin OAuth 2.0 Client Secret (alias: `GARMIN_CONSUMER_SECRET` accepted). Stored server-side only. |
+| `GARMIN_PERSONAL_API_KEY` | Optional (Personal API) | Server-side Garmin Connect Personal API key for one-click Personal API connection. Alternatively, users can submit their own key via the UI (stored server-side only). |
+| `GARMIN_PERSONAL_API_BASE_URL` | Optional | Override base URL for Garmin Personal API (defaults to `https://personal.connectapi.garmin.com`). |
+| `GARMIN_CLIENT_ID` | Production multi-user OAuth | Garmin OAuth 2.0 Client ID (legacy `GARMIN_CONSUMER_KEY` alias also supported). |
+| `GARMIN_CLIENT_SECRET` | Production multi-user OAuth | Garmin OAuth 2.0 Client Secret (legacy `GARMIN_CONSUMER_SECRET` alias also supported). Stored server-side only. |
 | `GARMIN_WEBHOOK_TOKEN` | Recommended in prod | Shared secret verified on incoming Garmin webhook calls via `?token=<value>` query parameter or `X-Garmin-Webhook-Token` header. |
 | `APP_URL` | Optional | Fallback frontend URL to redirect to after OAuth callback. |
 
 ---
 
-## Garmin Developer Portal Configuration
+## Garmin Personal API Endpoints Used
 
-Replace `<deployment>` with your Convex deployment slug (using `.convex.site`, **not** `.convex.cloud`). All Garmin routes live under `/api/garmin/...`.
+All requests run strictly server-side from Convex actions (`convex/garmin.ts`):
 
-### 1. OAuth 2.0 PKCE App Settings
+- **Token exchange (API Key → 24h JWT Bearer token)**: `POST /personalapitoken-service/personal-api/personal-api-key/token` (`Authorization: ApiKey <key>`, returns plain-text JWT; auto-refreshed when `< 1 hour` remains or on HTTP `401`)
+- **Account verification**: `GET /userprofile-service/userprofile/settings`
+- **Daily summaries V2** (steps, calories, resting/min/max HR, stress, Body Battery, respiration, SpO2): `GET /usersummary-service/v2/dailysummaries?startDate={YYYY-MM-DD}&endDate={YYYY-MM-DD}`
+- **HRV daily summaries**: `GET /hrv-service/hrv/daily/{startDate}/{endDate}`
+- **Sleep summaries**: `GET /sleep-service/sleep/dailySleepSummariesByDate?startDate={startDate}&endDate={endDate}` + `GET /sleep-service/sleep/dailySleep?date={today}`
+- **SpO2 acclimation fallback**: `GET /wellness-service/wellness/daily/spo2acclimation/{YYYY-MM-DD}`
+
+---
+
+## Garmin Developer Portal Configuration (Multi-User OAuth 2.0 + Webhooks)
+
+Replace `<deployment>` with your Convex deployment slug using the `.convex.site` host (not `.convex.cloud`).
+
+### OAuth 2.0 PKCE App Settings
 
 - **Authorization URL**: `https://connect.garmin.com/oauth2Confirm` (`code_challenge_method=S256`)
 - **Token / Refresh URL**: `https://diauth.garmin.com/di-oauth2-service/oauth/token`
 - **OAuth Redirect URI**: `https://<deployment>.convex.site/api/garmin/oauth/callback`
 - **OAuth Start URL**: `https://<deployment>.convex.site/api/garmin/oauth/start?userId=<userId>&returnTo=<frontendUrl>`
 
-### 2. Health API Webhook Endpoints
+### Health API Webhook Endpoints (`https://apis.garmin.com/tools/endpoints`)
 
-- **Unified Webhook URL (recommended)**:
-  `https://<deployment>.convex.site/api/garmin/webhooks?token=<GARMIN_WEBHOOK_TOKEN>`
-- **Explicit Route Aliases**:
-  - Push: `/api/garmin/webhooks/push`
-  - Ping/Pull: `/api/garmin/webhooks/ping`
-  - Deregistrations: `/api/garmin/webhooks/deregistration`
-  - Per-type prefix routes: `/api/garmin/webhooks/dailies`, `/hrv`, `/stressDetails`, `/pulseOx`, `/respiration`, `/sleeps`
-  - Liveness check (`GET`): `/api/garmin/webhooks/health`
+Append `?token=<GARMIN_WEBHOOK_TOKEN>` when `GARMIN_WEBHOOK_TOKEN` is set:
 
----
-
-## Capabilities Summary
-
-| Capability | Implementation |
-| --- | --- |
-| **Live AQICN Air Quality & Forecasts** | Live server-side fetches to `api.waqi.info/feed` + `/search/`, Chiang Mai presets (`chiang-mai`, `@6817` City Hall, `@6818` Yupparaj, `chiang-rai`, `bangkok`, `phuket`), GPS lookup, multi-day PM2.5 forecast chart, and hourly auto-refresh cron. |
-| **Gemini AI Coach & Daily Briefing** | Server-side Convex actions calling `gemini-3.5-flash-lite` with full live user snapshot + 4 native Convex-backed tools (`fetch_city_air_quality`, `search_local_stations`, `update_health_profile`, `log_symptom_checkin`), automatic EN/TH language matching, and 4-tile structured briefings. |
-| **Health Profile & WHO PM2.5 Exposure** | Persisted user profile (conditions, mask, HEPA purifier, outdoor minutes, custom AQI ceiling), 1-tap symptom journal tagged with AQI & Garmin vitals, and real-time EPA-breakpoint PM2.5 dose estimator vs. WHO 24h limit. |
-| **Garmin Health API** | Full OAuth 2.0 PKCE + Push/Ping/Deregistration webhooks + automatic Demo Mode routed through `/api/garmin/webhooks`. |
+- **Unified Webhook URL**: `https://<deployment>.convex.site/api/garmin/webhooks`
+- **Explicit Aliases**: `/api/garmin/webhooks/push`, `/api/garmin/webhooks/ping`, `/api/garmin/webhooks/deregistration`, and per-summary prefix routes (`/dailies`, `/hrv`, `/stressDetails`, `/pulseOx`, `/respiration`, `/sleeps`)
+- **Health check (`GET`)**: `https://<deployment>.convex.site/api/garmin/webhooks/health`

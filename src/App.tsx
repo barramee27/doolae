@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react";
-import { useAction, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import {
   Activity,
   Bot,
-  Flame,
   LayoutDashboard,
-  RefreshCw,
   RotateCcw,
   Sparkles,
   UserCheck,
@@ -34,7 +32,6 @@ type AppTab = "overview" | "coach" | "health" | "developer";
 export default function App() {
   const [userId, setUserId] = useState<string>(() => getOrCreateUserId());
   const [activeTab, setActiveTab] = useState<AppTab>("overview");
-  const [demoBusy, setDemoBusy] = useState<string | null>(null);
   const [accountModalOpen, setAccountModalOpen] = useState(false);
 
   const config = useQuery(api.garminData.getIntegrationConfig);
@@ -42,9 +39,6 @@ export default function App() {
   const aqiData = useQuery(api.airQuality.getPersonalizedAdvisory, { userId });
   const agentState = useQuery(api.aiAgent.getAgentState, { userId });
   const profileData = useQuery(api.profile.getProfileAndSymptoms, { userId });
-
-  const connectDemoAndSeed = useAction(api.garmin.connectDemoAndSeed);
-  const simulateDemoWebhookSync = useAction(api.garmin.simulateDemoWebhookSync);
 
   // Prompt first-time visitors to create their personal health account (dismissible per session)
   useEffect(() => {
@@ -82,25 +76,19 @@ export default function App() {
     setUserId(freshId);
   };
 
-  const handleQuickDemoAction = async (
-    actionType: "connect" | "normal_sync" | "smoke_strain",
-  ) => {
-    setDemoBusy(actionType);
-    try {
-      if (actionType === "connect") {
-        await connectDemoAndSeed({ userId });
-      } else {
-        await simulateDemoWebhookSync({ userId, scenario: actionType });
-      }
-    } finally {
-      setDemoBusy(null);
-    }
-  };
-
   const isConnected = dashboard?.connection?.status === "connected";
-  const isDemoMode = config?.mode === "demo";
+  const connectionModeLabel = isConnected
+    ? dashboard?.connection?.mode === "oauth"
+      ? "Garmin OAuth 2.0 Live"
+      : "Garmin Personal API Live"
+    : config?.oauthConfigured
+      ? "Garmin OAuth + Personal API"
+      : "Garmin Personal API Ready";
+
   const profile = profileData?.profile;
-  const hasAccount = Boolean(profileData?.onboardingCompleted || profile?.displayName);
+  const hasAccount = Boolean(
+    profileData?.onboardingCompleted || profile?.displayName,
+  );
 
   return (
     <div className="app-shell">
@@ -117,9 +105,9 @@ export default function App() {
 
         <div className="topbar-meta">
           <span
-            className={`pill ${config?.aqicnConfigured ? "pill-good" : "pill-info"}`}
+            className={`pill ${config?.aqicnConfigured ? "pill-good" : "pill-warn"}`}
           >
-            {config?.aqicnConfigured ? "AQICN Live" : "AQICN Demo"}
+            {config?.aqicnConfigured ? "AQICN Live" : "AQICN Unset"}
           </span>
           <span
             className={`pill ${config?.geminiConfigured ? "pill-good" : "pill-warn"}`}
@@ -127,13 +115,9 @@ export default function App() {
             <Sparkles size={12} />
             {config?.geminiConfigured ? "Gemini AI Ready" : "Gemini Unset"}
           </span>
-          <span
-            className={`pill ${isConnected ? "pill-good" : "pill-info"}`}
-          >
+          <span className={`pill ${isConnected ? "pill-good" : "pill-info"}`}>
             <Watch size={12} />
-            {isConnected
-              ? `Garmin ${dashboard?.connection?.mode === "live" ? "Live" : "Demo"}`
-              : "Garmin Offline"}
+            {connectionModeLabel}
           </span>
 
           <button
@@ -213,7 +197,9 @@ export default function App() {
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <UserPlus size={16} color="#0f766e" />
             <span>
-              <strong>Personalize Gemini AI:</strong> Add your name, age, medical record, medications &amp; daily routine for hyper-precise air-quality advice.
+              <strong>Personalize Gemini AI:</strong> Add your name, age,
+              medical record, medications &amp; daily routine for hyper-precise
+              air-quality advice.
             </span>
           </div>
           <button
@@ -223,59 +209,6 @@ export default function App() {
           >
             Set Up Account &amp; Medical Profile
           </button>
-        </div>
-      )}
-
-      {/* Compact Demo Scenario Switcher (available across all tabs in Demo Mode) */}
-      {isDemoMode && (
-        <div className="demo-strip">
-          <div className="demo-strip-label">
-            <Watch size={14} color="#0f766e" />
-            <span>
-              <strong>Garmin Demo Simulator:</strong>{" "}
-              {isConnected
-                ? "Switch wearable physiology via real webhook pushes:"
-                : "Seed 5 days of realistic Chiang Mai Garmin biometrics:"}
-            </span>
-          </div>
-          <div className="btn-row">
-            {!isConnected ? (
-              <button
-                type="button"
-                className="btn btn-primary btn-sm"
-                disabled={demoBusy !== null}
-                onClick={() => void handleQuickDemoAction("connect")}
-              >
-                <Watch size={14} />
-                {demoBusy === "connect"
-                  ? "Connecting..."
-                  : "Connect Demo Garmin"}
-              </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  disabled={demoBusy !== null}
-                  onClick={() => void handleQuickDemoAction("normal_sync")}
-                >
-                  <RefreshCw size={13} />
-                  {demoBusy === "normal_sync" ? "Syncing..." : "Recovered Day"}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-warn btn-sm"
-                  disabled={demoBusy !== null}
-                  onClick={() => void handleQuickDemoAction("smoke_strain")}
-                >
-                  <Flame size={13} />
-                  {demoBusy === "smoke_strain"
-                    ? "Pushing..."
-                    : "Chiang Mai Haze Strain"}
-                </button>
-              </>
-            )}
-          </div>
         </div>
       )}
 

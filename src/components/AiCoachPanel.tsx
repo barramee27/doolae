@@ -333,7 +333,7 @@ export function AiCoachPanel({ userId, onOpenAccountSetup }: Props) {
             <div className="sidebar-sub">
               {userContext?.connected
                 ? `RHR ${userContext.restingHrBpm ?? "—"} bpm · HRV ${userContext.hrvLastNightMs ?? "—"} ms · SpO2 ${userContext.spo2AvgPct ?? "—"}%`
-                : "Connect Garmin or Demo Mode to add live biometrics."}
+                : "Connect Garmin (Personal API or OAuth 2.0) to add live biometrics."}
             </div>
           </div>
 

@@ -13,8 +13,6 @@ import {
   resolveGarminCredentials,
 } from "./garminHelpers";
 
-const dataSourceValidator = v.union(v.literal("garmin"), v.literal("demo"));
-
 export const getIntegrationConfig = query({
   args: {},
   handler: async () => {
@@ -22,8 +20,8 @@ export const getIntegrationConfig = query({
     const siteUrl = getSiteUrl();
     const urls = buildGarminEndpointUrls(siteUrl);
     return {
-      mode: creds.isLive ? ("live" as const) : ("demo" as const),
-      oauthConfigured: creds.isLive,
+      oauthConfigured: creds.oauthConfigured,
+      personalEnvKeyConfigured: creds.personalEnvKeyConfigured,
       webhookTokenRequired: Boolean(creds.webhookToken),
       aqicnConfigured: Boolean(env.AQICN_TOKEN?.trim()),
       geminiConfigured: Boolean(env.GEMINI_API_KEY?.trim()),
@@ -237,13 +235,9 @@ export const consumeOAuthState = internalMutation({
       .query("garminOAuthStates")
       .withIndex("by_state", (q) => q.eq("state", state))
       .unique();
-    if (!doc) {
-      return null;
-    }
+    if (!doc) return null;
     await ctx.db.delete(doc._id);
-    if (doc.expiresAt < Date.now()) {
-      return null;
-    }
+    if (doc.expiresAt < Date.now()) return null;
     return {
       userId: doc.userId,
       codeVerifier: doc.codeVerifier,
@@ -314,7 +308,8 @@ export const saveTokensAndConnection = internalMutation({
       userId: args.userId,
       garminUserId: args.garminUserId,
       status: "connected" as const,
-      mode: "live" as const,
+      mode: "oauth" as const,
+      deviceName: "Garmin Connect (OAuth 2.0)",
       permissions: args.permissions,
       connectedAt: existingConn?.connectedAt ?? now,
       updatedAt: now,
@@ -328,36 +323,103 @@ export const saveTokensAndConnection = internalMutation({
   },
 });
 
-export const upsertDemoConnection = internalMutation({
+export const savePersonalConnectionAndKey = internalMutation({
   args: {
     userId: v.string(),
     garminUserId: v.string(),
+    apiKey: v.optional(v.string()),
+    usesEnvKey: v.boolean(),
+    accessToken: v.string(),
+    tokenExpiresAt: v.number(),
     deviceName: v.string(),
   },
-  handler: async (ctx, { userId, garminUserId, deviceName }) => {
+  handler: async (ctx, args) => {
     const now = Date.now();
-    const existing = await ctx.db
-      .query("garminConnections")
-      .withIndex("by_user", (q) => q.eq("userId", userId))
+
+    const existingKey = await ctx.db
+      .query("garminPersonalKeys")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
       .unique();
 
-    const doc = {
-      userId,
-      garminUserId,
-      status: "connected" as const,
-      mode: "demo" as const,
-      deviceName,
-      permissions: ["HEALTH_EXPORT", "ACTIVITY_EXPORT"],
-      connectedAt: existing?.connectedAt ?? now,
+    const keyDoc = {
+      userId: args.userId,
+      garminUserId: args.garminUserId,
+      apiKey: args.usesEnvKey ? undefined : args.apiKey,
+      usesEnvKey: args.usesEnvKey,
+      accessToken: args.accessToken,
+      tokenExpiresAt: args.tokenExpiresAt,
       updatedAt: now,
     };
 
-    if (existing) {
-      await ctx.db.patch(existing._id, doc);
+    if (existingKey) {
+      await ctx.db.patch(existingKey._id, keyDoc);
     } else {
-      await ctx.db.insert("garminConnections", doc);
+      await ctx.db.insert("garminPersonalKeys", keyDoc);
     }
-    return { garminUserId };
+
+    const existingConn = await ctx.db
+      .query("garminConnections")
+      .withIndex("by_user", (q) => q.eq("userId", args.userId))
+      .unique();
+
+    const connDoc = {
+      userId: args.userId,
+      garminUserId: args.garminUserId,
+      status: "connected" as const,
+      mode: "personal" as const,
+      deviceName: args.deviceName,
+      permissions: ["PERSONAL_API_READ"],
+      connectedAt: existingConn?.connectedAt ?? now,
+      updatedAt: now,
+    };
+
+    if (existingConn) {
+      await ctx.db.patch(existingConn._id, connDoc);
+    } else {
+      await ctx.db.insert("garminConnections", connDoc);
+    }
+  },
+});
+
+export const getPersonalKeyForUser = internalQuery({
+  args: { userId: v.string() },
+  handler: async (ctx, { userId }) => {
+    return await ctx.db
+      .query("garminPersonalKeys")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .unique();
+  },
+});
+
+export const updatePersonalBearerToken = internalMutation({
+  args: {
+    userId: v.string(),
+    accessToken: v.string(),
+    tokenExpiresAt: v.number(),
+  },
+  handler: async (ctx, { userId, accessToken, tokenExpiresAt }) => {
+    const existing = await ctx.db
+      .query("garminPersonalKeys")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .unique();
+    if (!existing) return;
+    await ctx.db.patch(existing._id, {
+      accessToken,
+      tokenExpiresAt,
+      updatedAt: Date.now(),
+    });
+  },
+});
+
+export const getActivePersonalConnections = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    return await ctx.db
+      .query("garminConnections")
+      .withIndex("by_mode_status", (q) =>
+        q.eq("mode", "personal").eq("status", "connected"),
+      )
+      .take(50);
   },
 });
 
@@ -457,6 +519,15 @@ export const disconnectUserConnection = internalMutation({
     if (token) {
       await ctx.db.delete(token._id);
     }
+
+    const personalKey = await ctx.db
+      .query("garminPersonalKeys")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .unique();
+    if (personalKey) {
+      await ctx.db.delete(personalKey._id);
+    }
+
     const conn = await ctx.db
       .query("garminConnections")
       .withIndex("by_user", (q) => q.eq("userId", userId))
@@ -466,6 +537,17 @@ export const disconnectUserConnection = internalMutation({
         status: "disconnected",
         updatedAt: now,
       });
+      await ctx.db.insert("garminWebhookEvents", {
+        userId,
+        garminUserId: conn.garminUserId,
+        deliveryType: "deregistration",
+        summaryType: "disconnect",
+        itemCount: 1,
+        source: "garmin",
+        status: "ingested",
+        detail: "User disconnected Garmin; server-side credentials deleted.",
+        receivedAt: now,
+      });
     }
   },
 });
@@ -473,9 +555,8 @@ export const disconnectUserConnection = internalMutation({
 export const handleDeregistrationByGarminUserId = internalMutation({
   args: {
     garminUserId: v.string(),
-    source: dataSourceValidator,
   },
-  handler: async (ctx, { garminUserId, source }) => {
+  handler: async (ctx, { garminUserId }) => {
     const now = Date.now();
     const tokens = await ctx.db
       .query("garminTokens")
@@ -502,7 +583,7 @@ export const handleDeregistrationByGarminUserId = internalMutation({
         deliveryType: "deregistration",
         summaryType: "deregistrations",
         itemCount: 1,
-        source,
+        source: "garmin",
         status: "ingested",
         detail: "User deregistered via Garmin webhook; tokens deleted.",
         receivedAt: now,
@@ -517,9 +598,8 @@ export const updatePermissionsByGarminUserId = internalMutation({
   args: {
     garminUserId: v.string(),
     permissions: v.array(v.string()),
-    source: dataSourceValidator,
   },
-  handler: async (ctx, { garminUserId, permissions, source }) => {
+  handler: async (ctx, { garminUserId, permissions }) => {
     const now = Date.now();
     const connections = await ctx.db
       .query("garminConnections")
@@ -538,7 +618,7 @@ export const updatePermissionsByGarminUserId = internalMutation({
         deliveryType: "permissions",
         summaryType: "userPermissionsChange",
         itemCount: permissions.length,
-        source,
+        source: "garmin",
         status: "ingested",
         detail: `Updated permissions: ${permissions.join(", ") || "none"}`,
         receivedAt: now,
@@ -556,12 +636,12 @@ export const logWebhookEvent = internalMutation({
     deliveryType: v.union(
       v.literal("push"),
       v.literal("ping"),
+      v.literal("personal_pull"),
       v.literal("deregistration"),
       v.literal("permissions"),
     ),
     summaryType: v.string(),
     itemCount: v.number(),
-    source: dataSourceValidator,
     status: v.union(
       v.literal("ingested"),
       v.literal("queued"),
@@ -585,6 +665,7 @@ export const logWebhookEvent = internalMutation({
     await ctx.db.insert("garminWebhookEvents", {
       ...args,
       userId: resolvedUserId,
+      source: "garmin",
       receivedAt: Date.now(),
     });
   },
@@ -623,6 +704,8 @@ const hrvItemValidator = v.object({
   startTimeInSeconds: v.optional(v.number()),
   lastNightAvgMs: v.optional(v.number()),
   lastNight5MinHighMs: v.optional(v.number()),
+  weeklyAvgMs: v.optional(v.number()),
+  status: v.optional(v.string()),
   readingCount: v.optional(v.number()),
 });
 
@@ -686,8 +769,12 @@ const sleepItemValidator = v.object({
 
 export const ingestParsedSummaryBatch = internalMutation({
   args: {
-    source: dataSourceValidator,
-    deliveryType: v.union(v.literal("push"), v.literal("ping")),
+    deliveryType: v.union(
+      v.literal("push"),
+      v.literal("ping"),
+      v.literal("personal_pull"),
+    ),
+    targetUserId: v.optional(v.string()),
     dailies: v.array(dailyItemValidator),
     hrvs: v.array(hrvItemValidator),
     stresses: v.array(stressItemValidator),
@@ -701,10 +788,26 @@ export const ingestParsedSummaryBatch = internalMutation({
     const touchedConnectionIds = new Set<Id<"garminConnections">>();
     const countsByUserAndType = new Map<
       string,
-      { userId: string; garminUserId: string; summaryType: string; count: number }
+      {
+        userId: string;
+        garminUserId: string;
+        summaryType: string;
+        count: number;
+      }
     >();
 
     async function resolveUsers(garminUserId: string): Promise<string[]> {
+      if (args.targetUserId) {
+        const conn = await ctx.db
+          .query("garminConnections")
+          .withIndex("by_user", (q) => q.eq("userId", args.targetUserId!))
+          .unique();
+        if (conn && conn.status === "connected") {
+          touchedConnectionIds.add(conn._id);
+          return [conn.userId];
+        }
+        return [];
+      }
       const cached = garminUserCache.get(garminUserId);
       if (cached) return cached;
       const conns = await ctx.db
@@ -755,7 +858,7 @@ export const ingestParsedSummaryBatch = internalMutation({
         const doc = {
           ...item,
           userId,
-          source: args.source,
+          source: "garmin" as const,
           ingestedAt: now,
         };
         if (existing) {
@@ -780,7 +883,7 @@ export const ingestParsedSummaryBatch = internalMutation({
         const doc = {
           ...item,
           userId,
-          source: args.source,
+          source: "garmin" as const,
           ingestedAt: now,
         };
         if (existing) {
@@ -805,7 +908,7 @@ export const ingestParsedSummaryBatch = internalMutation({
         const doc = {
           ...item,
           userId,
-          source: args.source,
+          source: "garmin" as const,
           ingestedAt: now,
         };
         if (existing) {
@@ -830,7 +933,7 @@ export const ingestParsedSummaryBatch = internalMutation({
         const doc = {
           ...item,
           userId,
-          source: args.source,
+          source: "garmin" as const,
           ingestedAt: now,
         };
         if (existing) {
@@ -855,7 +958,7 @@ export const ingestParsedSummaryBatch = internalMutation({
         const doc = {
           ...item,
           userId,
-          source: args.source,
+          source: "garmin" as const,
           ingestedAt: now,
         };
         if (existing) {
@@ -880,7 +983,7 @@ export const ingestParsedSummaryBatch = internalMutation({
         const doc = {
           ...item,
           userId,
-          source: args.source,
+          source: "garmin" as const,
           ingestedAt: now,
         };
         if (existing) {
@@ -898,7 +1001,10 @@ export const ingestParsedSummaryBatch = internalMutation({
       if (conn) {
         await ctx.db.patch(connId, {
           lastSyncAt: now,
-          lastWebhookAt: now,
+          lastWebhookAt:
+            args.deliveryType === "push" || args.deliveryType === "ping"
+              ? now
+              : conn.lastWebhookAt,
           updatedAt: now,
         });
       }
@@ -911,7 +1017,7 @@ export const ingestParsedSummaryBatch = internalMutation({
         deliveryType: args.deliveryType,
         summaryType: entry.summaryType,
         itemCount: entry.count,
-        source: args.source,
+        source: "garmin",
         status: "ingested",
         detail: `Upserted ${entry.count} ${entry.summaryType} summary record(s)`,
         receivedAt: now,
