@@ -14,6 +14,8 @@ const app = defineApp({
     GARMIN_WEBHOOK_TOKEN: v.optional(v.string()),
     APP_URL: v.optional(v.string()),
     AQICN_TOKEN: v.optional(v.string()),
+    GEMINI_API_KEY: v.optional(v.string()),
+    GEMINI_MODEL: v.optional(v.string()),
   },
 });
 

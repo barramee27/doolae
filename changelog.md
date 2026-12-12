@@ -1,27 +1,35 @@
 # Changelog (`changelog.md`)
 
+## 2026-12-12 — Full Platform Upgrade: Live AQICN, Gemini Tool-Calling AI Coach, Health Profile, WHO PM2.5 Exposure & Tabbed UI
+
+### Added
+- **Live AQICN / WAQI Upgrade (`convex/airQuality.ts`, `convex/crons.ts`, `src/components/UserContextAndAqiPanel.tsx`)**:
+  - Configured live `AQICN_TOKEN` in Convex environment variables.
+  - Extended `airQualityReadings` with wind speed, atmospheric pressure, and multi-day `forecastPm25`, `forecastPm10`, and `forecastO3` series.
+  - Added `api.airQuality.searchStations` (`https://api.waqi.info/search/`) to search and compare nearby live monitoring stations, with Chiang Mai & Thailand quick presets (`Chiang Mai`, `City Hall CM`, `Yupparaj CM`, `Chiang Rai`, `Bangkok`, `Phuket`).
+  - Added hourly cron (`refreshActiveUsersAqi`) to keep readings fresh for recently active users.
+- **Gemini Tool-Calling AI Coach & Daily Briefings (`convex/aiAgent.ts`, `src/components/AiCoachPanel.tsx`, `src/components/AiBriefingCard.tsx`)**:
+  - Configured `GEMINI_API_KEY` and typed `GEMINI_MODEL` env vars (`gemini-3.5-flash-lite` default).
+  - Implemented multi-step native Gemini function calling (`fetch_city_air_quality`, `search_local_stations`, `update_health_profile`, `log_symptom_checkin`) with `thoughtSignature` preservation and live tool-call audit pills in chat.
+  - Added automatic bilingual **English / Thai (ภาษาไทย)** detection strictly matching the user's message language, plus 1-click **Briefing (EN)** and **สรุปภาษาไทย (TH)** structured 4-tile daily action plans (`dailyBriefings` table).
+- **Health Profile, 1-Tap Symptom Check-ins & WHO PM2.5 Exposure Calculator (`convex/profile.ts`, `convex/garminHelpers.ts`, `src/components/HealthProfileAndExposurePanel.tsx`)**:
+  - Added `userProfiles` and `symptomLogs` tables; updated `computeUserContext` to combine Garmin biometrics with respiratory/cardiovascular conditions, recent 24h symptoms, and custom AQI ceilings.
+  - Added EPA-2024 `pm25AqiToUgM3` and `computePm25Exposure` estimating effective 24h PM2.5 µg/m³, WHO guideline multiple, inhaled daily dose, mask/HEPA reduction %, and relative cigarette-equivalent load.
+- **Consumer-First Tabbed UI (`src/App.tsx`, `src/components/HeroStatusBanner.tsx`, `src/index.css`)**:
+  - Reorganized the app into 4 clean tabs (`Overview`, `AI Coach`, `Health & Exposure`, `Garmin & Dev`) with a live verdict Hero Status Banner, top service status pills (`AQICN Live`, `Gemini AI Ready`, `Garmin Demo`), and persistent Demo Simulator strip.
+
+### Fixed during verification
+- Updated default Gemini model from deprecated `gemini-2.5-flash` (404 for new keys) to `gemini-3.5-flash-lite`.
+- Normalized hyphenated city slugs (`chiang-mai` → `chiang mai`) and station IDs in `searchWaqiStations` so live station search reliably returns local Chiang Mai monitors.
+- Hardened bilingual language detection in `buildSystemInstruction` so English prompts always receive English replies even when AQICN tool responses include Thai station names.
+- Enhanced `AiCoachPanel` message renderer to format markdown headings (`###`) and italics (`*...*`) cleanly.
+
+---
+
 ## 2026-12-12 — Garmin Health API Integration & AQICN Personalization
 
 ### Added
 - **Project scaffold**: Initialized Vite + React 19 + TypeScript + Convex + `@convex-dev/static-hosting` (`npm run deploy`), configured `convex/convex.config.ts` with `httpPrefix: "/api"`, root static hosting, and typed optional Convex env vars.
 - **Convex database schema (`convex/schema.ts`)**: Added indexed tables for `garminOAuthStates`, server-only `garminTokens`, `garminConnections`, `garminDailies`, `garminHrv`, `garminStress`, `garminPulseOx`, `garminRespiration`, `garminSleeps`, `garminWebhookEvents`, and `airQualityReadings`.
-- **Garmin OAuth 2.0 PKCE (`convex/http.ts`, `convex/garmin.ts`, `convex/garminHelpers.ts`, `convex/crons.ts`)**:
-  - `GET /api/garmin/oauth/start` generating `S256` PKCE challenge/verifier and single-use state.
-  - `GET /api/garmin/oauth/callback` exchanging auth code at `https://diauth.garmin.com/di-oauth2-service/oauth/token`, fetching persistent Garmin API User ID & permissions, and storing tokens strictly server-side.
-  - Scheduled crons for expired OAuth state cleanup (hourly at `:17`) and proactive refresh-token rotation (every 30 minutes).
-  - Disconnect action revoking live Garmin registrations via `DELETE /wellness-api/rest/user/registration`.
-- **Garmin Health API Webhook Ingestion (`convex/http.ts`, `convex/garminData.ts`, `convex/garmin.ts`)**:
-  - Unified `POST /api/garmin/webhooks` plus `/push`, `/ping`, `/deregistration`, and per-summary-type prefix routes with optional `GARMIN_WEBHOOK_TOKEN` verification.
-  - Supports Push summaries (`dailies`, `hrv`, `stressDetails`, `pulseOx`, `respiration`/`allDayRespiration`, `sleeps`), asynchronous Ping/Pull callbacks (immediate HTTP 200 + scheduled `pullPingCallback` action), `deregistrations`, and `userPermissionsChange`.
-- **Automatic Demo Mode**: Activates automatically when Garmin credentials are unset; seeds 5 days of realistic Chiang Mai readings and supports "Recovered Sync" and "Haze Strain Sync" scenarios routed directly through `POST /api/garmin/webhooks`.
-- **User Context & AQICN (`https://aqicn.org/api`) Personalization (`convex/garminData.ts`, `convex/airQuality.ts`)**:
-  - `api.garminData.getUserContext` summarizing RHR, 7-day HRV trend, SpO2, respiration, stress, sleep, cardiopulmonary sensitivity (`standard` / `elevated` / `high`), and recommended AQI alert threshold.
-  - `api.airQuality.refreshAirQuality` and `api.airQuality.getPersonalizedAdvisory` fetching live station data from `api.waqi.info/feed` (with `AQICN_TOKEN` or WAQI `demo` fallback + mandatory attributions) and combining it with Garmin physiology.
-- **Frontend UI (`src/`)**:
-  - Per-browser anonymous identity (`localStorage`) with reset control.
-  - "Connect your Garmin" onboarding step, reactive 6-card Garmin metrics panel with 5-day HRV spark bars and sleep stage bar, User Context + Live AQICN Personalized Advisory panel, and live Webhook Deliveries log.
-- **Documentation**: Populated `README.md`, `files.md`, `task.md`, and `changelog.md`.
-
-### Fixed during verification
-- Added inline SVG favicon in `index.html` to eliminate `/favicon.ico` 404 console error.
-- Ensured `computeUserContext` and `GarminMetricsPanel` reset to standard sensitivity (`AQI > 100`) and disconnected empty state after a Garmin `deregistrations` webhook or manual disconnect rather than displaying stale pre-disconnect biometrics.
+- **Garmin OAuth 2.0 PKCE & Webhooks (`convex/http.ts`, `convex/garmin.ts`, `convex/garminHelpers.ts`, `convex/crons.ts`)**: Implemented OAuth 2.0 `S256` PKCE flow, Push & Ping/Pull webhook ingestion, Deregistration & User Permissions handling, proactive token refresh cron, and automatic Demo Mode routed through `/api/garmin/webhooks`.
+- **User Context & AQICN Personalization (`convex/garminData.ts`, `convex/airQuality.ts`)**: Initial `getUserContext` and live AQICN feed integration.

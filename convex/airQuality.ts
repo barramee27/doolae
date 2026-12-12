@@ -3,12 +3,23 @@ import { internal } from "./_generated/api";
 import {
   action,
   env,
+  internalAction,
   internalMutation,
+  internalQuery,
   query,
 } from "./_generated/server";
-import { computeUserContext } from "./garminHelpers";
+import { computePm25Exposure, computeUserContext } from "./garminHelpers";
+import { defaultUserProfile } from "./profile";
 
 const WAQI_FEED_BASE = "https://api.waqi.info/feed";
+const WAQI_SEARCH_BASE = "https://api.waqi.info/search/";
+
+export interface WaqiForecastDay {
+  day: string;
+  avg: number;
+  min: number;
+  max: number;
+}
 
 interface WaqiResponse {
   status: "ok" | "error";
@@ -28,6 +39,13 @@ interface WaqiResponse {
           s?: string;
           iso?: string;
         };
+        forecast?: {
+          daily?: {
+            pm25?: Array<{ day?: string; avg?: number; min?: number; max?: number }>;
+            pm10?: Array<{ day?: string; avg?: number; min?: number; max?: number }>;
+            o3?: Array<{ day?: string; avg?: number; min?: number; max?: number }>;
+          };
+        };
         attributions?: Array<{
           name?: string;
           url?: string;
@@ -35,9 +53,69 @@ interface WaqiResponse {
       };
 }
 
+interface WaqiSearchResponse {
+  status: "ok" | "error";
+  data:
+    | string
+    | Array<{
+        uid?: number;
+        aqi?: string | number;
+        time?: { stime?: string };
+        station?: {
+          name?: string;
+          geo?: [number, number];
+          url?: string;
+          country?: string;
+        };
+      }>;
+}
+
+export interface ParsedWaqiReading {
+  requestedLocation: string;
+  tokenMode: "live" | "demo";
+  aqi: number;
+  dominantPollutant?: string;
+  stationIdx?: number;
+  stationName: string;
+  stationUrl?: string;
+  geoLat?: number;
+  geoLng?: number;
+  pm25?: number;
+  pm10?: number;
+  o3?: number;
+  no2?: number;
+  co?: number;
+  so2?: number;
+  temperatureC?: number;
+  humidityPct?: number;
+  windMs?: number;
+  pressureHpa?: number;
+  measuredAt?: string;
+  forecastPm25?: WaqiForecastDay[];
+  forecastPm10?: WaqiForecastDay[];
+  forecastO3?: WaqiForecastDay[];
+  attributions: Array<{ name: string; url: string }>;
+}
+
+export interface WaqiStationSearchResult {
+  uid: number;
+  aqi: number | null;
+  stationName: string;
+  stationSlug: string;
+  country?: string;
+  measuredAt?: string;
+  geo?: [number, number];
+}
+
 export function classifyAqi(aqi: number): {
   level: string;
-  severity: "good" | "moderate" | "sensitive" | "unhealthy" | "very_unhealthy" | "hazardous";
+  severity:
+    | "good"
+    | "moderate"
+    | "sensitive"
+    | "unhealthy"
+    | "very_unhealthy"
+    | "hazardous";
 } {
   if (aqi <= 50) return { level: "Good", severity: "good" };
   if (aqi <= 100) return { level: "Moderate", severity: "moderate" };
@@ -48,6 +126,239 @@ export function classifyAqi(aqi: number): {
     return { level: "Very Unhealthy", severity: "very_unhealthy" };
   return { level: "Hazardous", severity: "hazardous" };
 }
+
+function parseForecastSeries(
+  raw: Array<{ day?: string; avg?: number; min?: number; max?: number }> | undefined,
+): WaqiForecastDay[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const nowMs = Date.now();
+  const minMs = nowMs - 2 * 86_400_000;
+  const maxMs = nowMs + 8 * 86_400_000;
+
+  const valid: WaqiForecastDay[] = [];
+  for (const item of raw) {
+    if (
+      typeof item.day === "string" &&
+      /^\d{4}-\d{2}-\d{2}$/.test(item.day) &&
+      typeof item.avg === "number" &&
+      Number.isFinite(item.avg) &&
+      typeof item.min === "number" &&
+      Number.isFinite(item.min) &&
+      typeof item.max === "number" &&
+      Number.isFinite(item.max)
+    ) {
+      const dayMs = Date.parse(`${item.day}T12:00:00Z`);
+      if (Number.isFinite(dayMs) && dayMs >= minMs && dayMs <= maxMs) {
+        valid.push({
+          day: item.day,
+          avg: Math.round(item.avg),
+          min: Math.round(item.min),
+          max: Math.round(item.max),
+        });
+      }
+    }
+  }
+  return valid.length > 0 ? valid.slice(0, 7) : undefined;
+}
+
+function encodeWaqiFeedSegment(raw: string): string {
+  const trimmed = raw.trim().replace(/^\/+|\/+$/g, "");
+  if (!trimmed) return "chiang-mai";
+  if (trimmed.startsWith("@") || trimmed.startsWith("geo:")) {
+    return trimmed;
+  }
+  return trimmed
+    .split("/")
+    .map((part) => encodeURIComponent(part))
+    .join("/");
+}
+
+/**
+ * Shared server-side helper for fetching WAQI / AQICN live station data.
+ * Used by both public actions and Gemini AI Agent tools.
+ */
+export async function fetchWaqiFeed(
+  params: { location?: string; lat?: number; lng?: number },
+  rawTokenInput?: string,
+): Promise<ParsedWaqiReading> {
+  const rawToken = rawTokenInput?.trim();
+  const tokenMode: "live" | "demo" = rawToken ? "live" : "demo";
+  const token = rawToken || "demo";
+
+  let feedSegment: string;
+  let requestedLocation: string;
+
+  if (params.lat !== undefined && params.lng !== undefined) {
+    const lat = Number(params.lat.toFixed(4));
+    const lng = Number(params.lng.toFixed(4));
+    feedSegment = `geo:${lat};${lng}`;
+    requestedLocation = `${lat}, ${lng}`;
+  } else {
+    const cleaned = (params.location ?? "chiang-mai").trim() || "chiang-mai";
+    feedSegment = encodeWaqiFeedSegment(cleaned);
+    requestedLocation = cleaned;
+  }
+
+  // WAQI's official "demo" token serves the live Shanghai feed regardless of city.
+  const effectiveSegment = tokenMode === "demo" ? "shanghai" : feedSegment;
+  const url = `${WAQI_FEED_BASE}/${effectiveSegment}/?token=${encodeURIComponent(token)}`;
+
+  const resp = await fetch(url, {
+    method: "GET",
+    headers: { Accept: "application/json" },
+  });
+
+  if (!resp.ok) {
+    throw new Error(`AQICN API request failed with HTTP ${resp.status}`);
+  }
+
+  const json = (await resp.json()) as WaqiResponse;
+  if (json.status !== "ok" || typeof json.data === "string" || !json.data) {
+    const errMsg =
+      typeof json.data === "string"
+        ? json.data
+        : "Unknown AQICN error response";
+    throw new Error(`AQICN API error: ${errMsg}`);
+  }
+
+  const data = json.data;
+  const aqiNum = Number(data.aqi);
+  if (!Number.isFinite(aqiNum)) {
+    throw new Error("AQICN station returned a non-numeric AQI reading.");
+  }
+
+  const iaqi = data.iaqi ?? {};
+  const numVal = (key: string): number | undefined => {
+    const vNum = iaqi[key]?.v;
+    return typeof vNum === "number" && Number.isFinite(vNum) ? vNum : undefined;
+  };
+
+  const geoLat =
+    data.city?.geo?.[0] !== undefined && Number.isFinite(Number(data.city.geo[0]))
+      ? Number(data.city.geo[0])
+      : undefined;
+  const geoLng =
+    data.city?.geo?.[1] !== undefined && Number.isFinite(Number(data.city.geo[1]))
+      ? Number(data.city.geo[1])
+      : undefined;
+
+  const attributions = (data.attributions ?? [])
+    .filter(
+      (a): a is { name: string; url: string } =>
+        typeof a.name === "string" &&
+        a.name.length > 0 &&
+        typeof a.url === "string" &&
+        a.url.length > 0,
+    )
+    .map((a) => ({ name: a.name, url: a.url }));
+
+  if (
+    !attributions.some(
+      (a) => a.url.includes("waqi.info") || a.url.includes("aqicn.org"),
+    )
+  ) {
+    attributions.push({
+      name: "World Air Quality Index Project",
+      url: "https://aqicn.org/",
+    });
+  }
+
+  const stationName = data.city?.name ?? requestedLocation;
+
+  return {
+    requestedLocation,
+    tokenMode,
+    aqi: Math.round(aqiNum),
+    dominantPollutant: data.dominentpol,
+    stationIdx: data.idx,
+    stationName,
+    stationUrl: data.city?.url,
+    geoLat,
+    geoLng,
+    pm25: numVal("pm25"),
+    pm10: numVal("pm10"),
+    o3: numVal("o3"),
+    no2: numVal("no2"),
+    co: numVal("co"),
+    so2: numVal("so2"),
+    temperatureC: numVal("t"),
+    humidityPct: numVal("h"),
+    windMs: numVal("w"),
+    pressureHpa: numVal("p"),
+    measuredAt: data.time?.iso ?? data.time?.s,
+    forecastPm25: parseForecastSeries(data.forecast?.daily?.pm25),
+    forecastPm10: parseForecastSeries(data.forecast?.daily?.pm10),
+    forecastO3: parseForecastSeries(data.forecast?.daily?.o3),
+    attributions,
+  };
+}
+
+export async function searchWaqiStations(
+  keyword: string,
+  rawTokenInput?: string,
+): Promise<{ tokenMode: "live" | "demo"; stations: WaqiStationSearchResult[] }> {
+  const rawToken = rawTokenInput?.trim();
+  const tokenMode: "live" | "demo" = rawToken ? "live" : "demo";
+  const token = rawToken || "demo";
+  const normalized = keyword
+    .trim()
+    .replace(/^@?\d+$/, "")
+    .replace(/^geo:.*$/i, "")
+    .replace(/[-_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  const q = normalized || "chiang mai";
+
+  const url = `${WAQI_SEARCH_BASE}?keyword=${encodeURIComponent(q)}&token=${encodeURIComponent(token)}`;
+  const resp = await fetch(url, {
+    method: "GET",
+    headers: { Accept: "application/json" },
+  });
+
+  if (!resp.ok) {
+    throw new Error(`AQICN station search failed with HTTP ${resp.status}`);
+  }
+
+  const json = (await resp.json()) as WaqiSearchResponse;
+  if (json.status !== "ok" || !Array.isArray(json.data)) {
+    throw new Error(
+      typeof json.data === "string"
+        ? `AQICN search error: ${json.data}`
+        : "AQICN search returned invalid data.",
+    );
+  }
+
+  const stations: WaqiStationSearchResult[] = [];
+  for (const item of json.data) {
+    if (typeof item.uid !== "number" || !item.station?.name) continue;
+    const parsedAqi = Number(item.aqi);
+    stations.push({
+      uid: item.uid,
+      aqi: Number.isFinite(parsedAqi) ? Math.round(parsedAqi) : null,
+      stationName: item.station.name,
+      stationSlug: item.station.url || `@${item.uid}`,
+      country: item.station.country,
+      measuredAt: item.time?.stime,
+      geo: item.station.geo,
+    });
+  }
+
+  // Sort active stations with live numeric AQI ahead of offline "-" stations
+  stations.sort((a, b) => {
+    if (a.aqi !== null && b.aqi === null) return -1;
+    if (a.aqi === null && b.aqi !== null) return 1;
+    return 0;
+  });
+
+  return { tokenMode, stations: stations.slice(0, 10) };
+}
+
+const forecastDayValidator = v.object({
+  day: v.string(),
+  avg: v.number(),
+  min: v.number(),
+  max: v.number(),
+});
 
 export const saveAirQualityReading = internalMutation({
   args: {
@@ -69,7 +380,12 @@ export const saveAirQualityReading = internalMutation({
     so2: v.optional(v.number()),
     temperatureC: v.optional(v.number()),
     humidityPct: v.optional(v.number()),
+    windMs: v.optional(v.number()),
+    pressureHpa: v.optional(v.number()),
     measuredAt: v.optional(v.string()),
+    forecastPm25: v.optional(v.array(forecastDayValidator)),
+    forecastPm10: v.optional(v.array(forecastDayValidator)),
+    forecastO3: v.optional(v.array(forecastDayValidator)),
     attributions: v.array(
       v.object({
         name: v.string(),
@@ -85,11 +401,6 @@ export const saveAirQualityReading = internalMutation({
   },
 });
 
-/**
- * Fetches live Air Quality data from https://aqicn.org/api (api.waqi.info/feed).
- * Uses Convex env var AQICN_TOKEN when configured, otherwise falls back to WAQI's
- * official "demo" token so the integration works immediately out of the box.
- */
 export const refreshAirQuality = action({
   args: {
     userId: v.string(),
@@ -105,119 +416,93 @@ export const refreshAirQuality = action({
     stationName: string;
     tokenMode: "live" | "demo";
   }> => {
-    const rawToken = env.AQICN_TOKEN?.trim();
-    const tokenMode: "live" | "demo" = rawToken ? "live" : "demo";
-    const token = rawToken || "demo";
-
-    let feedSegment: string;
-    let requestedLocation: string;
-
-    if (args.lat !== undefined && args.lng !== undefined) {
-      const lat = Number(args.lat.toFixed(4));
-      const lng = Number(args.lng.toFixed(4));
-      feedSegment = `geo:${lat};${lng}`;
-      requestedLocation = `${lat}, ${lng}`;
-    } else {
-      const cleaned = (args.location ?? "chiang-mai").trim() || "chiang-mai";
-      feedSegment = encodeURIComponent(cleaned);
-      requestedLocation = cleaned;
-    }
-
-    // WAQI's official "demo" token serves the live Shanghai feed regardless of city.
-    const effectiveSegment = tokenMode === "demo" ? "shanghai" : feedSegment;
-    const url = `${WAQI_FEED_BASE}/${effectiveSegment}/?token=${encodeURIComponent(token)}`;
-
-    const resp = await fetch(url, {
-      method: "GET",
-      headers: { Accept: "application/json" },
-    });
-
-    if (!resp.ok) {
-      throw new Error(`AQICN API request failed with HTTP ${resp.status}`);
-    }
-
-    const json = (await resp.json()) as WaqiResponse;
-    if (json.status !== "ok" || typeof json.data === "string" || !json.data) {
-      const errMsg =
-        typeof json.data === "string"
-          ? json.data
-          : "Unknown AQICN error response";
-      throw new Error(`AQICN API error: ${errMsg}`);
-    }
-
-    const data = json.data;
-    const aqiNum = Number(data.aqi);
-    if (!Number.isFinite(aqiNum)) {
-      throw new Error("AQICN station returned a non-numeric AQI reading.");
-    }
-
-    const iaqi = data.iaqi ?? {};
-    const numVal = (key: string): number | undefined => {
-      const vNum = iaqi[key]?.v;
-      return typeof vNum === "number" && Number.isFinite(vNum)
-        ? vNum
-        : undefined;
-    };
-
-    const geoLat =
-      data.city?.geo?.[0] !== undefined &&
-      Number.isFinite(Number(data.city.geo[0]))
-        ? Number(data.city.geo[0])
-        : undefined;
-    const geoLng =
-      data.city?.geo?.[1] !== undefined &&
-      Number.isFinite(Number(data.city.geo[1]))
-        ? Number(data.city.geo[1])
-        : undefined;
-
-    const attributions = (data.attributions ?? [])
-      .filter(
-        (a): a is { name: string; url: string } =>
-          typeof a.name === "string" &&
-          a.name.length > 0 &&
-          typeof a.url === "string" &&
-          a.url.length > 0,
-      )
-      .map((a) => ({ name: a.name, url: a.url }));
-
-    // Ensure mandatory World Air Quality Index attribution is always present per ToS
-    if (!attributions.some((a) => a.url.includes("waqi.info") || a.url.includes("aqicn.org"))) {
-      attributions.push({
-        name: "World Air Quality Index Project",
-        url: "https://aqicn.org/",
-      });
-    }
-
-    const stationName = data.city?.name ?? requestedLocation;
+    const parsed = await fetchWaqiFeed(
+      { location: args.location, lat: args.lat, lng: args.lng },
+      env.AQICN_TOKEN,
+    );
 
     await ctx.runMutation(internal.airQuality.saveAirQualityReading, {
       userId: args.userId,
-      requestedLocation,
-      tokenMode,
-      aqi: Math.round(aqiNum),
-      dominantPollutant: data.dominentpol,
-      stationIdx: data.idx,
-      stationName,
-      stationUrl: data.city?.url,
-      geoLat,
-      geoLng,
-      pm25: numVal("pm25"),
-      pm10: numVal("pm10"),
-      o3: numVal("o3"),
-      no2: numVal("no2"),
-      co: numVal("co"),
-      so2: numVal("so2"),
-      temperatureC: numVal("t"),
-      humidityPct: numVal("h"),
-      measuredAt: data.time?.iso ?? data.time?.s,
-      attributions,
+      ...parsed,
     });
 
     return {
-      aqi: Math.round(aqiNum),
-      stationName,
-      tokenMode,
+      aqi: parsed.aqi,
+      stationName: parsed.stationName,
+      tokenMode: parsed.tokenMode,
     };
+  },
+});
+
+export const searchStations = action({
+  args: {
+    keyword: v.string(),
+  },
+  handler: async (
+    _ctx,
+    { keyword },
+  ): Promise<{
+    tokenMode: "live" | "demo";
+    stations: WaqiStationSearchResult[];
+  }> => {
+    return await searchWaqiStations(keyword, env.AQICN_TOKEN);
+  },
+});
+
+export const getActiveUsersForAqiRefresh = internalQuery({
+  args: {},
+  handler: async (ctx) => {
+    const cutoff = Date.now() - 24 * 60 * 60 * 1000;
+    const recentReadings = await ctx.db
+      .query("airQualityReadings")
+      .withIndex("by_fetched", (q) => q.gte("fetchedAt", cutoff))
+      .order("desc")
+      .take(40);
+
+    const seen = new Map<string, string>();
+    for (const r of recentReadings) {
+      if (!seen.has(r.userId)) {
+        seen.set(r.userId, r.requestedLocation);
+      }
+      if (seen.size >= 15) break;
+    }
+
+    return Array.from(seen.entries()).map(([userId, location]) => ({
+      userId,
+      location,
+    }));
+  },
+});
+
+export const refreshActiveUsersAqi = internalAction({
+  args: {},
+  handler: async (ctx): Promise<{ refreshed: number; failed: number }> => {
+    const token = env.AQICN_TOKEN?.trim();
+    if (!token) {
+      return { refreshed: 0, failed: 0 };
+    }
+    const targets = await ctx.runQuery(
+      internal.airQuality.getActiveUsersForAqiRefresh,
+      {},
+    );
+    let refreshed = 0;
+    let failed = 0;
+    for (const target of targets) {
+      try {
+        const parsed = await fetchWaqiFeed(
+          { location: target.location },
+          token,
+        );
+        await ctx.runMutation(internal.airQuality.saveAirQualityReading, {
+          userId: target.userId,
+          ...parsed,
+        });
+        refreshed += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    return { refreshed, failed };
   },
 });
 
@@ -227,7 +512,7 @@ export const getPersonalizedAdvisory = query({
     const aqicnConfigured = Boolean(env.AQICN_TOKEN?.trim());
 
     const [
-      reading,
+      readings,
       connection,
       dailies,
       hrvs,
@@ -235,12 +520,14 @@ export const getPersonalizedAdvisory = query({
       pulseOxes,
       respirations,
       sleeps,
+      profileDoc,
+      recentSymptoms,
     ] = await Promise.all([
       ctx.db
         .query("airQualityReadings")
         .withIndex("by_user_fetched", (q) => q.eq("userId", userId))
         .order("desc")
-        .first(),
+        .take(12),
       ctx.db
         .query("garminConnections")
         .withIndex("by_user", (q) => q.eq("userId", userId))
@@ -275,7 +562,19 @@ export const getPersonalizedAdvisory = query({
         .withIndex("by_user_date", (q) => q.eq("userId", userId))
         .order("desc")
         .take(7),
+      ctx.db
+        .query("userProfiles")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .unique(),
+      ctx.db
+        .query("symptomLogs")
+        .withIndex("by_user_logged", (q) => q.eq("userId", userId))
+        .order("desc")
+        .take(5),
     ]);
+
+    const profile = profileDoc ?? defaultUserProfile(userId);
+    const reading = readings[0] ?? null;
 
     const userContext = computeUserContext({
       connected: connection?.status === "connected",
@@ -287,13 +586,19 @@ export const getPersonalizedAdvisory = query({
       pulseOxes,
       respirations,
       sleeps,
+      profile,
+      recentSymptoms,
     });
 
     if (!reading) {
       return {
         aqicnConfigured,
         reading: null,
+        history: [],
         advisory: null,
+        exposure: null,
+        profile,
+        userContext,
       };
     }
 
@@ -311,33 +616,67 @@ export const getPersonalizedAdvisory = query({
       guidance.push(
         "Avoid outdoor exercise and wear a well-fitted N95/KF94 mask if stepping outside.",
       );
-      guidance.push("Keep windows closed and run indoor HEPA filtration.");
+      guidance.push(
+        profile.hasAirPurifier
+          ? "Keep windows closed and run your HEPA air purifier on Medium/Turbo."
+          : "Keep windows closed and seek filtered indoor spaces during peak haze.",
+      );
     } else if (exceedsPersonalThreshold) {
       alertLevel = "warning";
-      headline = `Personalized alert: AQI ${reading.aqi} is above your Garmin-adjusted limit (${threshold})`;
+      headline = `Personalized alert: AQI ${reading.aqi} is above your adjusted limit (${threshold})`;
       guidance.push(
         userContext.cardiopulmonarySensitivity === "high"
-          ? "Your recent Garmin metrics show high cardiopulmonary strain — skip outdoor cardio today."
-          : "Your Garmin recovery metrics suggest elevated sensitivity — limit prolonged outdoor exertion.",
+          ? "Your recent physiology/profile signals high cardiopulmonary sensitivity — skip intense outdoor cardio today."
+          : "Your current sensitivity profile suggests limiting prolonged outdoor exertion.",
       );
       guidance.push(
-        "Consider an N95 mask for commutes and prioritize indoor recovery.",
+        profile.preferredMask !== "none"
+          ? `Wear your ${profile.preferredMask.toUpperCase()} mask for outdoor commutes and prioritize indoor recovery.`
+          : "Consider wearing an N95/KF94 mask for outdoor commutes today.",
       );
     } else if (reading.aqi > 50) {
       alertLevel = "caution";
       headline = `Moderate AQI (${reading.aqi}) — safe for light activity with your current recovery`;
       guidance.push(
-        "Monitor symptoms if doing high-intensity outdoor workouts.",
+        profile.activityProfile === "runner" ||
+          profile.activityProfile === "cyclist"
+          ? "Fine for easy/moderate outdoor sessions; shift intervals indoors if haze thickens."
+          : "Monitor symptoms if doing prolonged outdoor activity.",
       );
     } else {
       guidance.push(
-        "Outdoor activity is safe based on both current AQI and your Garmin recovery baseline.",
+        "Outdoor activity is safe based on both current AQI and your physiological recovery baseline.",
       );
     }
+
+    const latestDaily = dailies[0];
+    const garminActiveMins =
+      latestDaily?.activeTimeInSeconds !== undefined
+        ? Math.round(latestDaily.activeTimeInSeconds / 60)
+        : undefined;
+    const outdoorMinutes = garminActiveMins
+      ? Math.max(15, Math.min(240, Math.round((garminActiveMins + profile.outdoorMinutesPerDay) / 2)))
+      : profile.outdoorMinutesPerDay;
+
+    const exposure = computePm25Exposure({
+      pm25Aqi: reading.pm25 ?? reading.aqi,
+      outdoorMinutes,
+      hasAirPurifier: profile.hasAirPurifier,
+      maskType: profile.preferredMask,
+      isActiveExercise:
+        profile.activityProfile === "runner" ||
+        profile.activityProfile === "cyclist",
+    });
 
     return {
       aqicnConfigured,
       reading,
+      history: readings.map((r) => ({
+        aqi: r.aqi,
+        pm25: r.pm25,
+        stationName: r.stationName,
+        fetchedAt: r.fetchedAt,
+      })),
       advisory: {
         aqiLevel: baseClass.level,
         aqiSeverity: baseClass.severity,
@@ -349,6 +688,9 @@ export const getPersonalizedAdvisory = query({
         sensitivity: userContext.cardiopulmonarySensitivity,
         reasons: userContext.sensitivityReasons,
       },
+      exposure,
+      profile,
+      userContext,
     };
   },
 });
