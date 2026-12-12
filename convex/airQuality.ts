@@ -432,12 +432,14 @@ export const saveAirQualityReading = internalMutation({
       }),
     ),
     source: v.optional(v.union(v.literal("user"), v.literal("cron"))),
+    lastUserActivityAt: v.optional(v.number()),
   },
   handler: async (ctx, args) => {
     const now = Date.now();
     const source = args.source ?? "user";
+    const { lastUserActivityAt, ...readingArgs } = args;
     await ctx.db.insert("airQualityReadings", {
-      ...args,
+      ...readingArgs,
       source,
       fetchedAt: now,
     });
@@ -453,6 +455,30 @@ export const saveAirQualityReading = internalMutation({
           location: args.requestedLocation,
           lastFetchedAt: now,
         });
+      } else {
+        let activityAt = lastUserActivityAt;
+        if (activityAt === undefined) {
+          let checked = 0;
+          for await (const reading of ctx.db
+            .query("airQualityReadings")
+            .withIndex("by_user_fetched", (q) => q.eq("userId", args.userId))
+            .order("desc")) {
+            checked += 1;
+            if (checked > 50) break;
+            if (reading.source !== "cron") {
+              activityAt = reading.fetchedAt;
+              break;
+            }
+          }
+        }
+        if (activityAt !== undefined) {
+          await ctx.db.insert("aqiRefreshTargets", {
+            userId: args.userId,
+            location: args.requestedLocation,
+            lastUserActivityAt: activityAt,
+            lastFetchedAt: now,
+          });
+        }
       }
     } else if (existingTarget) {
       await ctx.db.patch(existingTarget._id, {
@@ -534,6 +560,7 @@ export const getActiveUsersForAqiRefresh = internalQuery({
       userId: string;
       location: string;
       lastFetchedAt: number;
+      lastUserActivityAt: number;
     }> = [];
     const seen = new Set<string>();
 
@@ -543,52 +570,55 @@ export const getActiveUsersForAqiRefresh = internalQuery({
         userId: target.userId,
         location: target.location,
         lastFetchedAt: target.lastFetchedAt,
+        lastUserActivityAt: target.lastUserActivityAt,
       });
     }
 
     // Fallback for pre-existing airQualityReadings created before aqiRefreshTargets existed
-    if (candidates.length < 15) {
-      const legacyByUser = new Map<
-        string,
-        { location: string; lastFetchedAt: number; hasUserActivity: boolean }
-      >();
-      let scanned = 0;
-      for await (const r of ctx.db
-        .query("airQualityReadings")
-        .withIndex("by_fetched", (q) => q.gte("fetchedAt", cutoff))
-        .order("desc")) {
-        scanned += 1;
-        if (scanned > 500) break;
-        if (seen.has(r.userId)) continue;
-        const entry = legacyByUser.get(r.userId);
-        const isUserRead = r.source !== "cron";
-        if (!entry) {
-          legacyByUser.set(r.userId, {
-            location: r.requestedLocation,
-            lastFetchedAt: r.fetchedAt,
-            hasUserActivity: isUserRead,
-          });
-        } else if (isUserRead) {
-          entry.hasUserActivity = true;
-        }
+    const legacyByUser = new Map<
+      string,
+      { location: string; lastFetchedAt: number; lastUserActivityAt?: number }
+    >();
+    let scanned = 0;
+    for await (const r of ctx.db
+      .query("airQualityReadings")
+      .withIndex("by_fetched", (q) => q.gte("fetchedAt", cutoff))
+      .order("desc")) {
+      scanned += 1;
+      if (scanned > 500) break;
+      if (seen.has(r.userId)) continue;
+      const entry = legacyByUser.get(r.userId);
+      const isUserRead = r.source !== "cron";
+      if (!entry) {
+        legacyByUser.set(r.userId, {
+          location: r.requestedLocation,
+          lastFetchedAt: r.fetchedAt,
+          lastUserActivityAt: isUserRead ? r.fetchedAt : undefined,
+        });
+      } else if (isUserRead && entry.lastUserActivityAt === undefined) {
+        entry.lastUserActivityAt = r.fetchedAt;
       }
-      for (const [userId, info] of legacyByUser.entries()) {
-        if (info.hasUserActivity) {
-          candidates.push({
-            userId,
-            location: info.location,
-            lastFetchedAt: info.lastFetchedAt,
-          });
-        }
+    }
+    for (const [userId, info] of legacyByUser.entries()) {
+      if (info.lastUserActivityAt !== undefined) {
+        candidates.push({
+          userId,
+          location: info.location,
+          lastFetchedAt: info.lastFetchedAt,
+          lastUserActivityAt: info.lastUserActivityAt,
+        });
       }
     }
 
     candidates.sort((a, b) => a.lastFetchedAt - b.lastFetchedAt);
 
-    return candidates.slice(0, 15).map(({ userId, location }) => ({
-      userId,
-      location,
-    }));
+    return candidates
+      .slice(0, 15)
+      .map(({ userId, location, lastUserActivityAt }) => ({
+        userId,
+        location,
+        lastUserActivityAt,
+      }));
   },
 });
 
@@ -615,6 +645,7 @@ export const refreshActiveUsersAqi = internalAction({
           userId: target.userId,
           ...parsed,
           source: "cron",
+          lastUserActivityAt: target.lastUserActivityAt,
         });
         refreshed += 1;
       } catch {

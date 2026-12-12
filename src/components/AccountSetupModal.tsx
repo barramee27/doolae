@@ -376,7 +376,10 @@ export function AccountSetupModal({
         {mode === "signin" ? (
           <form onSubmit={(e) => void handleSignIn(e)} className="modal-body">
             <div className="account-info-box">
-              Enter your email and password to restore your medical record, Garmin connection, symptom journal, and Gemini AI chat history.
+              Enter your email and password to restore your medical record,
+              Garmin connection, symptom journal, and Gemini AI chat history.
+              Accounts created before passwords were required must first set a
+              password from Edit Profile on the device where they are signed in.
             </div>
             <label className="form-field">
               <span className="profile-label">Account Email Address</span>
