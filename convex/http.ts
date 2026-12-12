@@ -43,7 +43,10 @@ function redirectWithParams(
   });
 }
 
-function resolveSafeReturnTo(rawReturnTo: string | null, fallbackUrl?: string): string {
+function resolveSafeReturnTo(
+  rawReturnTo: string | null,
+  fallbackUrl?: string,
+): string {
   const defaultTarget = fallbackUrl ?? getSiteUrl();
   if (!rawReturnTo) return defaultTarget;
   try {
@@ -58,7 +61,7 @@ function resolveSafeReturnTo(rawReturnTo: string | null, fallbackUrl?: string): 
 }
 
 /**
- * Step 1 of Garmin Connect OAuth 2.0 PKCE flow.
+ * Step 1 of Garmin Connect Developer Program OAuth 2.0 PKCE flow.
  * GET /api/garmin/oauth/start?userId=<id>&returnTo=<url>
  */
 http.route({
@@ -74,20 +77,23 @@ http.route({
     );
 
     if (!userId) {
-      return jsonResponse({ error: "Missing required userId query parameter." }, 400);
+      return jsonResponse(
+        { error: "Missing required userId query parameter." },
+        400,
+      );
     }
 
-    if (!creds.isLive || !creds.clientId) {
+    if (!creds.oauthConfigured || !creds.clientId) {
       return redirectWithParams(returnTo, {
-        garmin_status: "demo_required",
+        garmin_status: "error",
         garmin_message:
-          "Garmin OAuth credentials are not configured; use automatic Demo Mode.",
+          "GARMIN_CLIENT_ID and GARMIN_CLIENT_SECRET are not configured. Set them in Convex env vars or connect via Garmin Personal API.",
       });
     }
 
     const state = generateRandomToken(24);
     const { codeVerifier, codeChallenge } = await generatePkcePair();
-    const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes
+    const expiresAt = Date.now() + 10 * 60 * 1000;
 
     await ctx.runMutation(internal.garminData.createOAuthState, {
       state,
@@ -114,7 +120,7 @@ http.route({
 });
 
 /**
- * Step 2 of Garmin Connect OAuth 2.0 PKCE flow.
+ * Step 2 of Garmin Connect Developer Program OAuth 2.0 PKCE flow.
  * GET /api/garmin/oauth/callback?code=...&state=...
  */
 http.route({
@@ -143,14 +149,16 @@ http.route({
       });
     }
 
-    const pending = await ctx.runMutation(internal.garminData.consumeOAuthState, {
-      state,
-    });
+    const pending = await ctx.runMutation(
+      internal.garminData.consumeOAuthState,
+      { state },
+    );
 
     if (!pending) {
       return redirectWithParams(fallbackReturn, {
         garmin_status: "error",
-        garmin_message: "OAuth state expired or invalid. Please try connecting again.",
+        garmin_message:
+          "OAuth state expired or invalid. Please try connecting again.",
       });
     }
 
@@ -168,7 +176,9 @@ http.route({
       });
     } catch (err) {
       const message =
-        err instanceof Error ? err.message : "Garmin OAuth token exchange failed.";
+        err instanceof Error
+          ? err.message
+          : "Garmin OAuth token exchange failed.";
       return redirectWithParams(pending.returnTo, {
         garmin_status: "error",
         garmin_message: message.slice(0, 180),
@@ -178,14 +188,13 @@ http.route({
 });
 
 /**
- * Unified Garmin Push / Ping / Deregistration / UserPermissions webhook handler.
+ * Production Garmin Push / Ping / Deregistration / UserPermissions webhook handler.
  * Responds HTTP 200 immediately (Garmin requires <= 30s) and schedules Ping pulls asynchronously.
  */
 const handleGarminWebhook = httpAction(async (ctx, request) => {
   const reqUrl = new URL(request.url);
   const creds = resolveGarminCredentials(env);
 
-  // Verify shared webhook secret if configured in Convex env vars
   if (creds.webhookToken) {
     const supplied =
       reqUrl.searchParams.get("token") ??
@@ -195,11 +204,6 @@ const handleGarminWebhook = httpAction(async (ctx, request) => {
     }
   }
 
-  // Only allow demo source tagging when live Garmin credentials are not configured
-  const isDemoHeader = request.headers.get("x-doolae-demo") === "1";
-  const source: "garmin" | "demo" =
-    !creds.isLive && isDemoHeader ? "demo" : "garmin";
-
   let rawBody: unknown;
   try {
     rawBody = await request.json();
@@ -207,7 +211,6 @@ const handleGarminWebhook = httpAction(async (ctx, request) => {
     return jsonResponse({ error: "Expected valid JSON payload." }, 400);
   }
 
-  // Optional hint from per-summary-type URL suffix (e.g. /api/garmin/webhooks/dailies)
   const segments = reqUrl.pathname.split("/").filter(Boolean);
   const lastSegment = segments[segments.length - 1] ?? "";
   const hintSummaryKind =
@@ -219,33 +222,28 @@ const handleGarminWebhook = httpAction(async (ctx, request) => {
 
   const parsed = parseGarminPayloadBatch(rawBody, { hintSummaryKind });
 
-  // 1. Handle deregistrations
   let deregisteredCount = 0;
   for (const garminUserId of parsed.deregistrations) {
     const res = await ctx.runMutation(
       internal.garminData.handleDeregistrationByGarminUserId,
-      { garminUserId, source },
+      { garminUserId },
     );
     deregisteredCount += res.affectedUsers;
   }
 
-  // 2. Handle permission updates
   for (const change of parsed.permissionChanges) {
     await ctx.runMutation(internal.garminData.updatePermissionsByGarminUserId, {
       garminUserId: change.garminUserId,
       permissions: change.permissions,
-      source,
     });
   }
 
-  // 3. Schedule asynchronous Ping/Pull fetches so we return HTTP 200 immediately
   for (const ping of parsed.pings) {
     await ctx.runMutation(internal.garminData.logWebhookEvent, {
       garminUserId: ping.garminUserId,
       deliveryType: "ping",
       summaryType: ping.summaryKind,
       itemCount: 1,
-      source,
       status: "queued",
       detail: `Queued async Ping pull for ${ping.summaryKind}`,
     });
@@ -256,7 +254,6 @@ const handleGarminWebhook = httpAction(async (ctx, request) => {
     });
   }
 
-  // 4. Ingest Push wellness summaries directly
   const pushCount =
     parsed.dailies.length +
     parsed.hrvs.length +
@@ -270,7 +267,6 @@ const handleGarminWebhook = httpAction(async (ctx, request) => {
     const res = await ctx.runMutation(
       internal.garminData.ingestParsedSummaryBatch,
       {
-        source,
         deliveryType: "push",
         dailies: parsed.dailies,
         hrvs: parsed.hrvs,
@@ -283,13 +279,15 @@ const handleGarminWebhook = httpAction(async (ctx, request) => {
     ingestedCount = res.totalIngested;
   }
 
-  // Log unhandled summary keys (e.g., moveIQ, epochs) and still return 200 so Garmin does not retry
-  if (parsed.ignoredKeys.length > 0 && pushCount === 0 && parsed.pings.length === 0) {
+  if (
+    parsed.ignoredKeys.length > 0 &&
+    pushCount === 0 &&
+    parsed.pings.length === 0
+  ) {
     await ctx.runMutation(internal.garminData.logWebhookEvent, {
       deliveryType: "push",
       summaryType: parsed.ignoredKeys.join(","),
       itemCount: 0,
-      source,
       status: "ignored",
       detail: "Acknowledged unsupported Garmin summary key(s) with HTTP 200.",
     });
@@ -297,7 +295,6 @@ const handleGarminWebhook = httpAction(async (ctx, request) => {
 
   return jsonResponse({
     ok: true,
-    source,
     ingested: ingestedCount,
     pingsQueued: parsed.pings.length,
     deregistered: deregisteredCount,
@@ -330,7 +327,6 @@ http.route({
   handler: handleGarminWebhook,
 });
 
-// Supports per-summary-type portal URLs (e.g. /api/garmin/webhooks/dailies, /hrv, /pulseOx, /sleeps)
 http.route({
   pathPrefix: "/garmin/webhooks/",
   method: "POST",
@@ -344,7 +340,8 @@ http.route({
     const creds = resolveGarminCredentials(env);
     return jsonResponse({
       ok: true,
-      mode: creds.isLive ? "live" : "demo",
+      oauthConfigured: creds.oauthConfigured,
+      personalEnvKeyConfigured: creds.personalEnvKeyConfigured,
       service: "doolae-garmin-webhooks",
     });
   }),

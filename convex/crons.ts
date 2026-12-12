@@ -11,9 +11,15 @@ crons.hourly(
 );
 
 crons.interval(
-  "refresh expiring live Garmin OAuth tokens",
+  "refresh expiring Garmin OAuth 2.0 tokens",
   { minutes: 30 },
   internal.garmin.refreshExpiringTokens,
+);
+
+crons.interval(
+  "sync active Garmin Personal API accounts",
+  { minutes: 30 },
+  internal.garmin.syncAllPersonalConnections,
 );
 
 export default crons;
