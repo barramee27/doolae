@@ -3,6 +3,12 @@
 ## 2026-12-12 — Full Platform Upgrade: Live AQICN, Gemini Tool-Calling AI Coach, Health Profile, WHO PM2.5 Exposure & Tabbed UI
 
 ### Added
+- **Create Account, Medical Record & AI Precision Context (`src/components/AccountSetupModal.tsx`, `convex/profile.ts`, `convex/schema.ts`, `convex/aiAgent.ts`, `convex/garminHelpers.ts`)**:
+  - Added a 3-step onboarding & editor wizard (**1. Account & Basics**, **2. Medical Record**, **3. AI Precision Context**) plus **Sign In by Email** (`userProfiles.by_email` index + `api.profile.signInByEmail`) to restore saved accounts across sessions.
+  - Captures user name, email, age, biological sex, conditions (`asthma`, `allergic_rhinitis`, `sensitive_lungs`, `copd`, `cardiovascular`, `pregnancy`, `sinusitis`, `migraine`), current medications/inhalers, allergies/triggers, smoking history, doctor's medical notes, emergency contact, fitness goals, daily commute/home routine, and custom AI Coach instructions.
+  - Automatically elevates cardiopulmonary PM2.5 sensitivity in `computeUserContext` for age ≥ 65, age ≤ 12, COPD, and current smokers.
+  - Injects the full account, medical record, and custom user instructions into Gemini's system prompt and Daily Briefings, and extends the `update_health_profile` tool so Gemini can update medical/routine fields directly from chat.
+  - Added live **Account & Medical Record** summary cards in the top bar (`Name · Age`), AI Coach sidebar, and Health & Exposure tab.
 - **Live AQICN / WAQI Upgrade (`convex/airQuality.ts`, `convex/crons.ts`, `src/components/UserContextAndAqiPanel.tsx`)**:
   - Configured live `AQICN_TOKEN` in Convex environment variables.
   - Extended `airQualityReadings` with wind speed, atmospheric pressure, and multi-day `forecastPm25`, `forecastPm10`, and `forecastO3` series.

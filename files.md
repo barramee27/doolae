@@ -38,6 +38,7 @@
 - `src/index.css` — Responsive design system for tabbed navigation, hero status banner, AI briefing grid, AI coach chat & tool-call badges, station search, forecast spark bars, PM2.5 exposure calculator, profile toggles, and developer panels.
 - `src/lib/userId.ts` — Per-browser anonymous user identity stored in `localStorage`.
 - `src/App.tsx` — Consumer-first 4-tab application shell (`Overview`, `AI Coach`, `Health & Exposure`, `Garmin & Dev`), live service status pills, and persistent Garmin Demo Simulator bar.
+- `src/components/AccountSetupModal.tsx` — 3-step Create/Edit Account, Medical Record & AI Precision Context wizard with live AI readiness score, preview, and Sign In by Email recovery.
 - `src/components/HeroStatusBanner.tsx` — Top-of-page personalized air-quality verdict card with live AQI orb, sensitivity limit, WHO multiple, Garmin recovery snapshot, and direct AI Coach CTA.
 - `src/components/AiBriefingCard.tsx` — Structured 4-tile Gemini Daily Action Plan (`Best Window`, `Mask Advice`, `Workout Plan`, `Indoor Protection`) with 1-click English & Thai generation.
 - `src/components/AiCoachPanel.tsx` — Interactive Gemini tool-calling chat UI with starter prompt chips, inline tool-execution badges, clean markdown formatting, and live grounded context sidebar.

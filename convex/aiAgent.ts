@@ -90,15 +90,47 @@ const AGENT_TOOLS = [
       {
         name: "update_health_profile",
         description:
-          "Update the user's personal health profile when they share conditions (asthma, allergic_rhinitis, sensitive_lungs, cardiovascular, pregnancy), activity style (runner, cyclist, commuter, indoor_focused, general), mask preference (n95, kf94, surgical, none), air purifier ownership, or custom AQI ceiling.",
+          "Update the user's account details, medical record, or personal AI context when they share their name, age, conditions (asthma, allergic_rhinitis, sensitive_lungs, copd, cardiovascular, pregnancy, sinusitis, migraine), medications/inhalers, allergies, medical notes, fitness goals, daily routine/commute, custom AI instructions, activity style, mask preference, air purifier, or custom AQI ceiling.",
         parameters: {
           type: "OBJECT",
           properties: {
+            displayName: {
+              type: "STRING",
+              description: "User's name or nickname.",
+            },
+            age: {
+              type: "NUMBER",
+              description: "User's age in years (1-120).",
+            },
             conditions: {
               type: "ARRAY",
               items: { type: "STRING" },
               description:
-                "Full list of conditions from: asthma, allergic_rhinitis, sensitive_lungs, cardiovascular, pregnancy.",
+                "Full list of conditions from: asthma, allergic_rhinitis, sensitive_lungs, copd, cardiovascular, pregnancy, sinusitis, migraine.",
+            },
+            medications: {
+              type: "STRING",
+              description: "Current medications or inhalers (e.g. 'Symbicort daily, Salbutamol rescue inhaler').",
+            },
+            allergies: {
+              type: "STRING",
+              description: "Known allergies or environmental triggers (e.g. 'biomass smoke, dust mites, pollen').",
+            },
+            medicalNotes: {
+              type: "STRING",
+              description: "Additional medical history or doctor's guidance.",
+            },
+            fitnessGoals: {
+              type: "STRING",
+              description: "Training schedule or fitness goals.",
+            },
+            dailyRoutineContext: {
+              type: "STRING",
+              description: "Commute, work environment, or home setup details.",
+            },
+            aiCustomInstructions: {
+              type: "STRING",
+              description: "User's preferred style or custom instructions for AI answers.",
             },
             activityProfile: {
               type: "STRING",
@@ -209,10 +241,21 @@ function buildSystemInstruction(snapshot: {
   } | null;
   exposure: ReturnType<typeof computePm25Exposure> | null;
   profile: {
+    displayName?: string;
+    age?: number;
+    biologicalSex?: string;
     preferredLocation: string;
     preferredLanguage: "auto" | "en" | "th";
     conditions: string[];
+    medications?: string;
+    allergies?: string;
+    medicalNotes?: string;
+    smokingStatus?: string;
+    emergencyContact?: string;
     activityProfile: string;
+    fitnessGoals?: string;
+    dailyRoutineContext?: string;
+    aiCustomInstructions?: string;
     hasAirPurifier: boolean;
     preferredMask: string;
     outdoorMinutesPerDay: number;
@@ -268,6 +311,20 @@ function buildSystemInstruction(snapshot: {
       : "",
     "",
     `Health Profile: Activity=${p.activityProfile}, Conditions=[${p.conditions.join(", ") || "none"}], Preferred Mask=${p.preferredMask.toUpperCase()}, Home HEPA Purifier=${p.hasAirPurifier ? "Yes" : "No"}, Typical Outdoor=${p.outdoorMinutesPerDay} min/day, Home Location=${p.preferredLocation}${p.customAqiCeiling ? `, Custom AQI Ceiling=${p.customAqiCeiling}` : ""}.`,
+    "",
+    "=== USER ACCOUNT, MEDICAL RECORD & PERSONAL AI CONTEXT ===",
+    `Name: ${p.displayName ?? "Not provided"} | Age: ${p.age ?? "Not provided"} | Biological Sex: ${p.biologicalSex ?? "Not specified"} | Smoking Status: ${p.smokingStatus ?? "Not specified"}`,
+    `Medications / Inhalers: ${p.medications ?? "None listed"}`,
+    `Known Allergies & Triggers: ${p.allergies ?? "None listed"}`,
+    `Medical History / Doctor's Notes: ${p.medicalNotes ?? "None listed"}`,
+    `Fitness Goals & Training Schedule: ${p.fitnessGoals ?? "Not specified"}`,
+    `Daily Routine & Commute Context: ${p.dailyRoutineContext ?? "Not specified"}`,
+    p.aiCustomInstructions
+      ? `CUSTOM USER INSTRUCTIONS (FOLLOW CAREFULLY): ${p.aiCustomInstructions}`
+      : "",
+    p.displayName
+      ? `Personalization rule: Address the user warmly by name (${p.displayName}) and tailor advice precisely to their age, medical record, medications/inhalers, routine, and fitness goals.`
+      : "",
     snapshot.recentSymptoms.length > 0
       ? `Recent Symptoms: ${snapshot.recentSymptoms
           .slice(0, 3)
@@ -672,11 +729,41 @@ export const runAgentTurn = internalAction({
                 internal.profile.upsertProfileInternal,
                 {
                   userId,
+                  displayName:
+                    typeof argsObj.displayName === "string"
+                      ? argsObj.displayName
+                      : undefined,
+                  age:
+                    typeof argsObj.age === "number" ? argsObj.age : undefined,
                   conditions: Array.isArray(argsObj.conditions)
                     ? argsObj.conditions.filter(
                         (c): c is string => typeof c === "string",
                       )
                     : undefined,
+                  medications:
+                    typeof argsObj.medications === "string"
+                      ? argsObj.medications
+                      : undefined,
+                  allergies:
+                    typeof argsObj.allergies === "string"
+                      ? argsObj.allergies
+                      : undefined,
+                  medicalNotes:
+                    typeof argsObj.medicalNotes === "string"
+                      ? argsObj.medicalNotes
+                      : undefined,
+                  fitnessGoals:
+                    typeof argsObj.fitnessGoals === "string"
+                      ? argsObj.fitnessGoals
+                      : undefined,
+                  dailyRoutineContext:
+                    typeof argsObj.dailyRoutineContext === "string"
+                      ? argsObj.dailyRoutineContext
+                      : undefined,
+                  aiCustomInstructions:
+                    typeof argsObj.aiCustomInstructions === "string"
+                      ? argsObj.aiCustomInstructions
+                      : undefined,
                   activityProfile:
                     typeof argsObj.activityProfile === "string" &&
                     validActivities.has(argsObj.activityProfile)

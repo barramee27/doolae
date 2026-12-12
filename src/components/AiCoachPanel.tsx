@@ -8,12 +8,14 @@ import {
   Send,
   Sparkles,
   Trash2,
+  UserCheck,
   Wrench,
 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 
 interface Props {
   userId: string;
+  onOpenAccountSetup?: () => void;
 }
 
 const STARTER_PROMPTS = [
@@ -65,7 +67,7 @@ function renderFormattedText(text: string) {
             fontSize: "0.94rem",
             marginTop: 8,
             marginBottom: 4,
-            color: "#e2e8f0",
+            color: "var(--text)",
           }}
         >
           {renderInlineMarkdown(heading)}
@@ -89,7 +91,7 @@ function renderFormattedText(text: string) {
   });
 }
 
-export function AiCoachPanel({ userId }: Props) {
+export function AiCoachPanel({ userId, onOpenAccountSetup }: Props) {
   const agentState = useQuery(api.aiAgent.getAgentState, { userId });
   const aqiData = useQuery(api.airQuality.getPersonalizedAdvisory, { userId });
   const profileData = useQuery(api.profile.getProfileAndSymptoms, { userId });
@@ -336,19 +338,67 @@ export function AiCoachPanel({ userId }: Props) {
           </div>
 
           <div className="sidebar-block">
-            <div className="meta-label">Health Profile</div>
+            <div
+              className="meta-label"
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "space-between",
+                gap: 6,
+              }}
+            >
+              <span style={{ display: "flex", alignItems: "center", gap: 5 }}>
+                <UserCheck size={12} /> Account &amp; Medical Record
+              </span>
+              {onOpenAccountSetup && (
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  style={{ padding: "2px 8px", fontSize: 11 }}
+                  onClick={onOpenAccountSetup}
+                >
+                  Edit
+                </button>
+              )}
+            </div>
             <div className="meta-value">
-              {profile
-                ? `${profile.activityProfile.replace(/_/g, " ")} · Mask: ${profile.preferredMask.toUpperCase()}`
-                : "Default"}
+              {profile?.displayName
+                ? `${profile.displayName}${profile.age ? ` · ${profile.age}y` : ""}`
+                : "Guest (No account yet)"}
             </div>
             <div className="sidebar-sub">
               Conditions:{" "}
               {profile && profile.conditions.length > 0
                 ? profile.conditions.map((c) => c.replace(/_/g, " ")).join(", ")
                 : "None set"}{" "}
-              · HEPA: {profile?.hasAirPurifier ? "Yes" : "No"}
+              · Mask: {profile?.preferredMask?.toUpperCase() ?? "N95"} · HEPA:{" "}
+              {profile?.hasAirPurifier ? "Yes" : "No"}
             </div>
+            {profile?.medications && (
+              <div className="sidebar-sub" style={{ marginTop: 4 }}>
+                <strong>Meds:</strong> {profile.medications}
+              </div>
+            )}
+            {profile?.allergies && (
+              <div className="sidebar-sub" style={{ marginTop: 2 }}>
+                <strong>Allergies:</strong> {profile.allergies}
+              </div>
+            )}
+            {profile?.fitnessGoals && (
+              <div className="sidebar-sub" style={{ marginTop: 2 }}>
+                <strong>Goals:</strong> {profile.fitnessGoals}
+              </div>
+            )}
+            {profile?.dailyRoutineContext && (
+              <div className="sidebar-sub" style={{ marginTop: 2 }}>
+                <strong>Routine:</strong> {profile.dailyRoutineContext}
+              </div>
+            )}
+            {profile?.aiCustomInstructions && (
+              <div className="sidebar-sub" style={{ marginTop: 2 }}>
+                <strong>AI Rules:</strong> {profile.aiCustomInstructions}
+              </div>
+            )}
           </div>
 
           <div className="sidebar-block">

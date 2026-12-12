@@ -267,7 +267,17 @@ export default defineSchema({
 
   userProfiles: defineTable({
     userId: v.string(),
+    email: v.optional(v.string()),
     displayName: v.optional(v.string()),
+    age: v.optional(v.number()),
+    biologicalSex: v.optional(
+      v.union(
+        v.literal("male"),
+        v.literal("female"),
+        v.literal("other"),
+        v.literal("prefer_not_to_say"),
+      ),
+    ),
     preferredLocation: v.string(),
     preferredLanguage: v.union(
       v.literal("auto"),
@@ -275,6 +285,13 @@ export default defineSchema({
       v.literal("th"),
     ),
     conditions: v.array(v.string()),
+    medications: v.optional(v.string()),
+    allergies: v.optional(v.string()),
+    medicalNotes: v.optional(v.string()),
+    smokingStatus: v.optional(
+      v.union(v.literal("never"), v.literal("former"), v.literal("current")),
+    ),
+    emergencyContact: v.optional(v.string()),
     activityProfile: v.union(
       v.literal("runner"),
       v.literal("cyclist"),
@@ -282,6 +299,9 @@ export default defineSchema({
       v.literal("indoor_focused"),
       v.literal("general"),
     ),
+    fitnessGoals: v.optional(v.string()),
+    dailyRoutineContext: v.optional(v.string()),
+    aiCustomInstructions: v.optional(v.string()),
     hasAirPurifier: v.boolean(),
     preferredMask: v.union(
       v.literal("n95"),
@@ -291,8 +311,11 @@ export default defineSchema({
     ),
     outdoorMinutesPerDay: v.number(),
     customAqiCeiling: v.optional(v.number()),
+    onboardingCompleted: v.optional(v.boolean()),
     updatedAt: v.number(),
-  }).index("by_user", ["userId"]),
+  })
+    .index("by_user", ["userId"])
+    .index("by_email", ["email"]),
 
   symptomLogs: defineTable({
     userId: v.string(),

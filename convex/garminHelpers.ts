@@ -729,6 +729,8 @@ export interface UserContextSummary {
 }
 
 export interface HealthProfileContextInput {
+  age?: number;
+  smokingStatus?: "never" | "former" | "current";
   conditions: string[];
   activityProfile: string;
   hasAirPurifier: boolean;
@@ -855,13 +857,35 @@ export function computeUserContext(params: {
   const sensitivityReasons: string[] = [];
   let riskScore = 0;
 
-  // Evaluate personal health profile conditions & recent 24h symptoms regardless of Garmin connection
+  // Evaluate personal health profile conditions, age, smoking & recent 24h symptoms regardless of Garmin connection
+  const profileAge = params.profile?.age;
+  if (typeof profileAge === "number" && Number.isFinite(profileAge)) {
+    if (profileAge >= 65) {
+      riskScore += 1;
+      sensitivityReasons.push(
+        `Age ${profileAge} (elevated PM2.5 sensitivity for adults 65+)`,
+      );
+    } else if (profileAge <= 12) {
+      riskScore += 1;
+      sensitivityReasons.push(
+        `Age ${profileAge} (developing airways — heightened PM2.5 sensitivity)`,
+      );
+    }
+  }
+
+  if (params.profile?.smokingStatus === "current") {
+    riskScore += 1;
+    sensitivityReasons.push(
+      "Current smoker (heightened airway particulate sensitivity)",
+    );
+  }
+
   const profileConditions = params.profile?.conditions ?? [];
   const highRiskConditions = profileConditions.filter((c) =>
     ["asthma", "cardiovascular", "pregnancy", "copd"].includes(c),
   );
   const moderateRiskConditions = profileConditions.filter((c) =>
-    ["allergic_rhinitis", "sensitive_lungs"].includes(c),
+    ["allergic_rhinitis", "sensitive_lungs", "sinusitis", "migraine"].includes(c),
   );
 
   if (highRiskConditions.length > 0) {

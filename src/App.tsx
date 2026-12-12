@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useAction, useQuery } from "convex/react";
 import {
   Activity,
@@ -8,11 +8,17 @@ import {
   RefreshCw,
   RotateCcw,
   Sparkles,
+  UserCheck,
+  UserPlus,
   Watch,
   Wrench,
 } from "lucide-react";
 import { api } from "../convex/_generated/api";
-import { getOrCreateUserId, resetAnonymousUserId } from "./lib/userId";
+import {
+  getOrCreateUserId,
+  resetAnonymousUserId,
+  setStoredUserId,
+} from "./lib/userId";
 import { HeroStatusBanner } from "./components/HeroStatusBanner";
 import { AiBriefingCard } from "./components/AiBriefingCard";
 import { AiCoachPanel } from "./components/AiCoachPanel";
@@ -21,6 +27,7 @@ import { GarminOnboardingStep } from "./components/GarminOnboardingStep";
 import { GarminMetricsPanel } from "./components/GarminMetricsPanel";
 import { UserContextAndAqiPanel } from "./components/UserContextAndAqiPanel";
 import { WebhookLogPanel } from "./components/WebhookLogPanel";
+import { AccountSetupModal } from "./components/AccountSetupModal";
 
 type AppTab = "overview" | "coach" | "health" | "developer";
 
@@ -28,17 +35,51 @@ export default function App() {
   const [userId, setUserId] = useState<string>(() => getOrCreateUserId());
   const [activeTab, setActiveTab] = useState<AppTab>("overview");
   const [demoBusy, setDemoBusy] = useState<string | null>(null);
+  const [accountModalOpen, setAccountModalOpen] = useState(false);
 
   const config = useQuery(api.garminData.getIntegrationConfig);
   const dashboard = useQuery(api.garminData.getGarminDashboard, { userId });
   const aqiData = useQuery(api.airQuality.getPersonalizedAdvisory, { userId });
   const agentState = useQuery(api.aiAgent.getAgentState, { userId });
+  const profileData = useQuery(api.profile.getProfileAndSymptoms, { userId });
 
   const connectDemoAndSeed = useAction(api.garmin.connectDemoAndSeed);
   const simulateDemoWebhookSync = useAction(api.garmin.simulateDemoWebhookSync);
 
+  // Prompt first-time visitors to create their personal health account (dismissible per session)
+  useEffect(() => {
+    if (!profileData) return;
+    if (profileData.onboardingCompleted) return;
+    try {
+      const dismissedKey = `doolae_onboarding_dismissed_${userId}`;
+      if (!window.sessionStorage.getItem(dismissedKey)) {
+        setAccountModalOpen(true);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [profileData, userId]);
+
+  const handleCloseAccountModal = () => {
+    setAccountModalOpen(false);
+    try {
+      window.sessionStorage.setItem(
+        `doolae_onboarding_dismissed_${userId}`,
+        "1",
+      );
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleSwitchAccount = (nextUserId: string) => {
+    const saved = setStoredUserId(nextUserId);
+    setUserId(saved);
+  };
+
   const handleNewBrowserIdentity = () => {
-    setUserId(resetAnonymousUserId());
+    const freshId = resetAnonymousUserId();
+    setUserId(freshId);
   };
 
   const handleQuickDemoAction = async (
@@ -58,6 +99,8 @@ export default function App() {
 
   const isConnected = dashboard?.connection?.status === "connected";
   const isDemoMode = config?.mode === "demo";
+  const profile = profileData?.profile;
+  const hasAccount = Boolean(profileData?.onboardingCompleted || profile?.displayName);
 
   return (
     <div className="app-shell">
@@ -92,6 +135,27 @@ export default function App() {
               ? `Garmin ${dashboard?.connection?.mode === "live" ? "Live" : "Demo"}`
               : "Garmin Offline"}
           </span>
+
+          <button
+            type="button"
+            className={`btn btn-sm ${hasAccount ? "btn-account-active" : "btn-primary"}`}
+            onClick={() => setAccountModalOpen(true)}
+            title="Create or edit your personal health account, medical record & AI context"
+          >
+            {hasAccount ? (
+              <>
+                <UserCheck size={13} />
+                {profile?.displayName ?? "My Account"}
+                {profile?.age ? ` · ${profile.age}y` : ""}
+              </>
+            ) : (
+              <>
+                <UserPlus size={13} />
+                Create Account
+              </>
+            )}
+          </button>
+
           <button
             type="button"
             className="btn btn-secondary btn-sm"
@@ -142,6 +206,25 @@ export default function App() {
           Garmin &amp; Dev
         </button>
       </nav>
+
+      {/* Account Onboarding Callout (shown when user skipped account setup) */}
+      {profileData && !hasAccount && (
+        <div className="account-callout">
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <UserPlus size={16} color="#0f766e" />
+            <span>
+              <strong>Personalize Gemini AI:</strong> Add your name, age, medical record, medications &amp; daily routine for hyper-precise air-quality advice.
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary btn-sm"
+            onClick={() => setAccountModalOpen(true)}
+          >
+            Set Up Account &amp; Medical Profile
+          </button>
+        </div>
+      )}
 
       {/* Compact Demo Scenario Switcher (available across all tabs in Demo Mode) */}
       {isDemoMode && (
@@ -215,7 +298,12 @@ export default function App() {
           </>
         )}
 
-        {activeTab === "coach" && <AiCoachPanel userId={userId} />}
+        {activeTab === "coach" && (
+          <AiCoachPanel
+            userId={userId}
+            onOpenAccountSetup={() => setAccountModalOpen(true)}
+          />
+        )}
 
         {activeTab === "health" && (
           <>
@@ -227,7 +315,10 @@ export default function App() {
                 userContext={dashboard.userContext}
               />
             )}
-            <HealthProfileAndExposurePanel userId={userId} />
+            <HealthProfileAndExposurePanel
+              userId={userId}
+              onOpenAccountSetup={() => setAccountModalOpen(true)}
+            />
           </>
         )}
 
@@ -248,6 +339,15 @@ export default function App() {
           </>
         )}
       </main>
+
+      <AccountSetupModal
+        open={accountModalOpen}
+        userId={userId}
+        profile={profile}
+        isEditing={hasAccount}
+        onClose={handleCloseAccountModal}
+        onSwitchAccount={handleSwitchAccount}
+      />
     </div>
   );
 }

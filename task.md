@@ -17,6 +17,7 @@
 - [x] Verify live AQICN feeds, live station search (`chiang mai` → 10 stations including City Hall AQI 93, Yupparaj AQI 66), and multi-day PM2.5 forecast
 - [x] Verify Gemini Daily Briefing (EN), English multi-tool calling (`update_health_profile` + `log_symptom_checkin` persisting live to Convex), and automatic Thai follow-up response
 - [x] Verify `npm run build` and `npx tsc --noEmit` with 0 errors and zero unhandled browser errors
+- [x] Build Create Account, Medical Record & AI Precision Context 3-step wizard (`AccountSetupModal.tsx`), `by_email` sign-in recovery, age/smoking sensitivity rules, and full Gemini prompt + tool integration
 - [x] Update `README.md`, `files.md`, `changelog.md`, and `task.md`
 
 ## Verification Results (Phase 2)

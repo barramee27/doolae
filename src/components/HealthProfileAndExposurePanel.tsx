@@ -3,24 +3,30 @@ import { useMutation, useQuery } from "convex/react";
 import {
   Activity,
   Check,
+  Edit3,
   HeartHandshake,
   ShieldCheck,
   Stethoscope,
   Trash2,
+  UserCheck,
   Wind,
 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
 
 interface Props {
   userId: string;
+  onOpenAccountSetup?: () => void;
 }
 
 const CONDITIONS = [
   { id: "asthma", label: "Asthma" },
   { id: "allergic_rhinitis", label: "Allergic Rhinitis" },
   { id: "sensitive_lungs", label: "Sensitive Airways" },
+  { id: "copd", label: "COPD" },
   { id: "cardiovascular", label: "Cardiovascular" },
   { id: "pregnancy", label: "Pregnancy" },
+  { id: "sinusitis", label: "Sinusitis" },
+  { id: "migraine", label: "Haze Migraines" },
 ];
 
 const ACTIVITIES = [
@@ -50,7 +56,10 @@ const SYMPTOMS = [
 
 const SEVERITIES = ["none", "mild", "moderate", "severe"] as const;
 
-export function HealthProfileAndExposurePanel({ userId }: Props) {
+export function HealthProfileAndExposurePanel({
+  userId,
+  onOpenAccountSetup,
+}: Props) {
   const profileData = useQuery(api.profile.getProfileAndSymptoms, { userId });
   const aqiData = useQuery(api.airQuality.getPersonalizedAdvisory, { userId });
 
@@ -290,16 +299,99 @@ export function HealthProfileAndExposurePanel({ userId }: Props) {
         <article className="card">
           <div className="section-header" style={{ marginBottom: 14 }}>
             <div>
-              <p className="section-kicker">Personalization Profile</p>
+              <p className="section-kicker">Account, Medical Record &amp; AI Context</p>
               <h2 className="section-title" style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <HeartHandshake size={18} color="#0f766e" />
                 Health Profile &amp; Thresholds
               </h2>
             </div>
+            {onOpenAccountSetup && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                onClick={onOpenAccountSetup}
+              >
+                <Edit3 size={13} />
+                {profile?.displayName ? "Edit Medical Record" : "Create Account"}
+              </button>
+            )}
           </div>
 
           {profile ? (
             <div className="stack" style={{ gap: 16 }}>
+              {/* Saved Account & Medical Record Summary */}
+              <div className="account-summary-card">
+                <div className="account-summary-head">
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <UserCheck size={16} color="#0f766e" />
+                    <strong>
+                      {profile.displayName
+                        ? `${profile.displayName}${profile.age ? `, ${profile.age} yrs` : ""}`
+                        : "Account not set up yet"}
+                    </strong>
+                    {profile.biologicalSex &&
+                      profile.biologicalSex !== "prefer_not_to_say" && (
+                        <span className="pill pill-info">{profile.biologicalSex}</span>
+                      )}
+                  </div>
+                  {profile.email && (
+                    <span className="muted" style={{ fontSize: 12 }}>
+                      {profile.email}
+                    </span>
+                  )}
+                </div>
+
+                {(profile.medications ||
+                  profile.allergies ||
+                  profile.medicalNotes ||
+                  profile.fitnessGoals ||
+                  profile.dailyRoutineContext ||
+                  profile.aiCustomInstructions) ? (
+                  <div className="account-summary-grid">
+                    {profile.medications && (
+                      <div>
+                        <span className="meta-label">Medications / Inhalers</span>
+                        <div className="account-summary-val">{profile.medications}</div>
+                      </div>
+                    )}
+                    {profile.allergies && (
+                      <div>
+                        <span className="meta-label">Allergies &amp; Triggers</span>
+                        <div className="account-summary-val">{profile.allergies}</div>
+                      </div>
+                    )}
+                    {profile.medicalNotes && (
+                      <div>
+                        <span className="meta-label">Medical Record / Notes</span>
+                        <div className="account-summary-val">{profile.medicalNotes}</div>
+                      </div>
+                    )}
+                    {profile.fitnessGoals && (
+                      <div>
+                        <span className="meta-label">Fitness Goals &amp; Schedule</span>
+                        <div className="account-summary-val">{profile.fitnessGoals}</div>
+                      </div>
+                    )}
+                    {profile.dailyRoutineContext && (
+                      <div>
+                        <span className="meta-label">Daily Routine &amp; Commute</span>
+                        <div className="account-summary-val">{profile.dailyRoutineContext}</div>
+                      </div>
+                    )}
+                    {profile.aiCustomInstructions && (
+                      <div>
+                        <span className="meta-label">Custom AI Instructions</span>
+                        <div className="account-summary-val">{profile.aiCustomInstructions}</div>
+                      </div>
+                    )}
+                  </div>
+                ) : (
+                  <div className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>
+                    Add your age, medications, allergies, medical history, and daily routine so Gemini gives medically grounded, hyper-specific guidance.
+                  </div>
+                )}
+              </div>
+
               <div>
                 <div className="meta-label" style={{ marginBottom: 6 }}>
                   Respiratory / Health Sensitivity Factors

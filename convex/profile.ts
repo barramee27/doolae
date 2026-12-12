@@ -7,6 +7,19 @@ const languageValidator = v.union(
   v.literal("th"),
 );
 
+const biologicalSexValidator = v.union(
+  v.literal("male"),
+  v.literal("female"),
+  v.literal("other"),
+  v.literal("prefer_not_to_say"),
+);
+
+const smokingStatusValidator = v.union(
+  v.literal("never"),
+  v.literal("former"),
+  v.literal("current"),
+);
+
 const activityProfileValidator = v.union(
   v.literal("runner"),
   v.literal("cyclist"),
@@ -32,15 +45,32 @@ const severityValidator = v.union(
 export function defaultUserProfile(userId: string) {
   return {
     userId,
+    email: undefined as string | undefined,
     displayName: undefined as string | undefined,
+    age: undefined as number | undefined,
+    biologicalSex: undefined as
+      | "male"
+      | "female"
+      | "other"
+      | "prefer_not_to_say"
+      | undefined,
     preferredLocation: "chiang-mai",
     preferredLanguage: "auto" as const,
     conditions: [] as string[],
+    medications: undefined as string | undefined,
+    allergies: undefined as string | undefined,
+    medicalNotes: undefined as string | undefined,
+    smokingStatus: undefined as "never" | "former" | "current" | undefined,
+    emergencyContact: undefined as string | undefined,
     activityProfile: "runner" as const,
+    fitnessGoals: undefined as string | undefined,
+    dailyRoutineContext: undefined as string | undefined,
+    aiCustomInstructions: undefined as string | undefined,
     hasAirPurifier: true,
     preferredMask: "n95" as const,
     outdoorMinutesPerDay: 60,
     customAqiCeiling: undefined as number | undefined,
+    onboardingCompleted: false,
     updatedAt: 0,
   };
 }
@@ -63,6 +93,7 @@ export const getProfileAndSymptoms = query({
     return {
       profile: profileDoc ?? defaultUserProfile(userId),
       hasSavedProfile: Boolean(profileDoc),
+      onboardingCompleted: Boolean(profileDoc?.onboardingCompleted),
       symptoms,
     };
   },
@@ -70,16 +101,39 @@ export const getProfileAndSymptoms = query({
 
 const upsertProfileArgs = {
   userId: v.string(),
-  displayName: v.optional(v.string()),
+  email: v.optional(v.union(v.string(), v.null())),
+  displayName: v.optional(v.union(v.string(), v.null())),
+  age: v.optional(v.union(v.number(), v.null())),
+  biologicalSex: v.optional(v.union(biologicalSexValidator, v.null())),
   preferredLocation: v.optional(v.string()),
   preferredLanguage: v.optional(languageValidator),
   conditions: v.optional(v.array(v.string())),
+  medications: v.optional(v.union(v.string(), v.null())),
+  allergies: v.optional(v.union(v.string(), v.null())),
+  medicalNotes: v.optional(v.union(v.string(), v.null())),
+  smokingStatus: v.optional(v.union(smokingStatusValidator, v.null())),
+  emergencyContact: v.optional(v.union(v.string(), v.null())),
   activityProfile: v.optional(activityProfileValidator),
+  fitnessGoals: v.optional(v.union(v.string(), v.null())),
+  dailyRoutineContext: v.optional(v.union(v.string(), v.null())),
+  aiCustomInstructions: v.optional(v.union(v.string(), v.null())),
   hasAirPurifier: v.optional(v.boolean()),
   preferredMask: v.optional(maskValidator),
   outdoorMinutesPerDay: v.optional(v.number()),
   customAqiCeiling: v.optional(v.union(v.number(), v.null())),
+  onboardingCompleted: v.optional(v.boolean()),
 };
+
+function resolveOptionalText(
+  incoming: string | null | undefined,
+  existing: string | undefined,
+  maxLen = 600,
+): string | undefined {
+  if (incoming === undefined) return existing;
+  if (incoming === null) return undefined;
+  const trimmed = incoming.trim().slice(0, maxLen);
+  return trimmed.length > 0 ? trimmed : undefined;
+}
 
 async function applyUpsertProfile(
   ctx: {
@@ -91,15 +145,27 @@ async function applyUpsertProfile(
   },
   args: {
     userId: string;
-    displayName?: string;
+    email?: string | null;
+    displayName?: string | null;
+    age?: number | null;
+    biologicalSex?: "male" | "female" | "other" | "prefer_not_to_say" | null;
     preferredLocation?: string;
     preferredLanguage?: "auto" | "en" | "th";
     conditions?: string[];
+    medications?: string | null;
+    allergies?: string | null;
+    medicalNotes?: string | null;
+    smokingStatus?: "never" | "former" | "current" | null;
+    emergencyContact?: string | null;
     activityProfile?: "runner" | "cyclist" | "commuter" | "indoor_focused" | "general";
+    fitnessGoals?: string | null;
+    dailyRoutineContext?: string | null;
+    aiCustomInstructions?: string | null;
     hasAirPurifier?: boolean;
     preferredMask?: "n95" | "kf94" | "surgical" | "none";
     outdoorMinutesPerDay?: number;
     customAqiCeiling?: number | null;
+    onboardingCompleted?: boolean;
   },
 ) {
   const now = Date.now();
@@ -109,6 +175,47 @@ async function applyUpsertProfile(
     .unique();
 
   const base = existing ?? defaultUserProfile(args.userId);
+
+  let normalizedEmail = base.email;
+  if (args.email !== undefined) {
+    if (args.email === null || args.email.trim() === "") {
+      normalizedEmail = undefined;
+    } else {
+      normalizedEmail = args.email.trim().toLowerCase();
+      // Ensure email uniqueness across other accounts
+      const emailOwner = await ctx.db
+        .query("userProfiles")
+        .withIndex("by_email", (q: any) => q.eq("email", normalizedEmail))
+        .first();
+      if (emailOwner && emailOwner.userId !== args.userId) {
+        throw new Error(
+          `An account with ${normalizedEmail} already exists. Use "Sign In" to load that account.`,
+        );
+      }
+    }
+  }
+
+  const age =
+    args.age === null
+      ? undefined
+      : args.age !== undefined && Number.isFinite(args.age)
+        ? Math.max(1, Math.min(120, Math.round(args.age)))
+        : base.age;
+
+  const biologicalSex =
+    args.biologicalSex === null
+      ? undefined
+      : args.biologicalSex !== undefined
+        ? args.biologicalSex
+        : base.biologicalSex;
+
+  const smokingStatus =
+    args.smokingStatus === null
+      ? undefined
+      : args.smokingStatus !== undefined
+        ? args.smokingStatus
+        : base.smokingStatus;
+
   const customAqiCeiling =
     args.customAqiCeiling === null
       ? undefined
@@ -123,10 +230,10 @@ async function applyUpsertProfile(
 
   const nextDoc = {
     userId: args.userId,
-    displayName:
-      args.displayName !== undefined
-        ? args.displayName.trim() || undefined
-        : base.displayName,
+    email: normalizedEmail,
+    displayName: resolveOptionalText(args.displayName, base.displayName, 80),
+    age,
+    biologicalSex,
     preferredLocation:
       args.preferredLocation !== undefined
         ? args.preferredLocation.trim() || "chiang-mai"
@@ -134,13 +241,41 @@ async function applyUpsertProfile(
     preferredLanguage: args.preferredLanguage ?? base.preferredLanguage,
     conditions:
       args.conditions !== undefined
-        ? Array.from(new Set(args.conditions.map((c) => c.trim().toLowerCase()).filter(Boolean)))
+        ? Array.from(
+            new Set(
+              args.conditions.map((c) => c.trim().toLowerCase()).filter(Boolean),
+            ),
+          )
         : base.conditions,
+    medications: resolveOptionalText(args.medications, base.medications, 400),
+    allergies: resolveOptionalText(args.allergies, base.allergies, 300),
+    medicalNotes: resolveOptionalText(args.medicalNotes, base.medicalNotes, 800),
+    smokingStatus,
+    emergencyContact: resolveOptionalText(
+      args.emergencyContact,
+      base.emergencyContact,
+      160,
+    ),
     activityProfile: args.activityProfile ?? base.activityProfile,
+    fitnessGoals: resolveOptionalText(args.fitnessGoals, base.fitnessGoals, 500),
+    dailyRoutineContext: resolveOptionalText(
+      args.dailyRoutineContext,
+      base.dailyRoutineContext,
+      500,
+    ),
+    aiCustomInstructions: resolveOptionalText(
+      args.aiCustomInstructions,
+      base.aiCustomInstructions,
+      500,
+    ),
     hasAirPurifier: args.hasAirPurifier ?? base.hasAirPurifier,
     preferredMask: args.preferredMask ?? base.preferredMask,
     outdoorMinutesPerDay,
     customAqiCeiling,
+    onboardingCompleted:
+      args.onboardingCompleted !== undefined
+        ? args.onboardingCompleted
+        : base.onboardingCompleted,
     updatedAt: now,
   };
 
@@ -164,6 +299,31 @@ export const upsertProfileInternal = internalMutation({
   args: upsertProfileArgs,
   handler: async (ctx, args) => {
     return await applyUpsertProfile(ctx, args);
+  },
+});
+
+export const signInByEmail = mutation({
+  args: { email: v.string() },
+  handler: async (ctx, { email }) => {
+    const normalized = email.trim().toLowerCase();
+    if (!normalized) {
+      return { found: false as const };
+    }
+    const existing = await ctx.db
+      .query("userProfiles")
+      .withIndex("by_email", (q) => q.eq("email", normalized))
+      .first();
+
+    if (!existing) {
+      return { found: false as const };
+    }
+
+    return {
+      found: true as const,
+      userId: existing.userId,
+      displayName: existing.displayName ?? normalized.split("@")[0],
+      email: existing.email ?? normalized,
+    };
   },
 });
 
