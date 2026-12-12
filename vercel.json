@@ -1,0 +1,21 @@
+{
+  "framework": "vite",
+  "regions": ["sin1"],
+  "functions": {
+    "api/*.ts": { "includeFiles": "public/data/doolae-chiangmai-3d-data.json" }
+  },
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "no-referrer" },
+        { "key": "Permissions-Policy", "value": "camera=(self), geolocation=(self), microphone=()" }
+      ]
+    },
+    {
+      "source": "/doolae-sw.js",
+      "headers": [{ "key": "Cache-Control", "value": "no-cache, must-revalidate" }]
+    }
+  ]
+}

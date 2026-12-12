@@ -12,6 +12,7 @@ import {
   Wind,
 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
+import { ConditionConsent } from "./ConditionConsent";
 
 interface Props {
   userId: string;
@@ -82,16 +83,6 @@ export function HealthProfileAndExposurePanel({
   const flashSaved = (msg: string) => {
     setSavedNotice(msg);
     setTimeout(() => setSavedNotice(null), 2200);
-  };
-
-  const toggleCondition = async (condId: string) => {
-    if (!profile) return;
-    const exists = profile.conditions.includes(condId);
-    const next = exists
-      ? profile.conditions.filter((c) => c !== condId)
-      : [...profile.conditions, condId];
-    await upsertProfile({ userId, conditions: next });
-    flashSaved("Health profile updated — AQI threshold recalculated.");
   };
 
   const toggleSymptomTag = (id: string) => {
@@ -380,14 +371,14 @@ export function HealthProfileAndExposurePanel({
                     )}
                     {profile.aiCustomInstructions && (
                       <div>
-                        <span className="meta-label">Custom AI Instructions</span>
+                        <span className="meta-label">Coaching preferences</span>
                         <div className="account-summary-val">{profile.aiCustomInstructions}</div>
                       </div>
                     )}
                   </div>
                 ) : (
                   <div className="muted" style={{ fontSize: 12.5, marginTop: 6 }}>
-                    Add your age, medications, allergies, medical history, and daily routine so Gemini gives medically grounded, hyper-specific guidance.
+                    You can save personal notes in your profile. Gemini coaching uses selected health factors and excludes free-text medical notes.
                   </div>
                 )}
               </div>
@@ -396,22 +387,16 @@ export function HealthProfileAndExposurePanel({
                 <div className="meta-label" style={{ marginBottom: 6 }}>
                   Respiratory / Health Sensitivity Factors
                 </div>
-                <div className="toggle-group">
-                  {CONDITIONS.map((c) => {
-                    const active = profile.conditions.includes(c.id);
-                    return (
-                      <button
-                        key={c.id}
-                        type="button"
-                        className={`toggle-chip ${active ? "toggle-chip-active" : ""}`}
-                        onClick={() => void toggleCondition(c.id)}
-                      >
-                        {active && <Check size={12} />}
-                        {c.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                <ConditionConsent
+                  key={userId}
+                  immediate
+                  options={CONDITIONS}
+                  selected={profile.conditions}
+                  onChange={async (conditions, conditionConsent) => {
+                    await upsertProfile({ userId, conditions, conditionConsent });
+                    flashSaved("Health profile updated — AQI threshold recalculated.");
+                  }}
+                />
               </div>
 
               <div>

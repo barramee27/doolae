@@ -1,4 +1,5 @@
 import { defineApp } from "convex/server";
+import guestPrefs from "./components/guestPrefs/convex.config.js";
 import staticHosting from "@convex-dev/static-hosting/convex.config";
 import { v } from "convex/values";
 
@@ -21,6 +22,7 @@ const app = defineApp({
   },
 });
 
+app.use(guestPrefs);
 app.use(staticHosting, { httpPrefix: "/" });
 
 export default app;

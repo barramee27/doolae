@@ -1,5 +1,12 @@
 # Changelog (`changelog.md`)
 
+## 2026-12-12 — Team 8 Chiang Mai family air assistant
+
+- Added the bilingual Thai AQI dashboard, consent-gated activity advice, 3D station map, family alerts, adaptive quiz, demo basket, virtual CMU walk and rewards.
+- Added Air4Thai, weather, Grok, Exa and voice endpoints, with explicit fallback labels. Added optional MEXTY launch and an encrypted guest preferences component.
+- Preserved the team dashboard and OAuth callbacks. Protected sensitive additions with explicit confirmation and excluded account identifiers, private notes and raw chat from Gemini prompts.
+- Added the team opener at `#team`, local development middleware, tests and generated Convex bindings. The existing root schema is unchanged.
+
 ## 2026-12-12 — Full Platform Upgrade: Account & Medical Record Onboarding, Live AQICN Forecasts/Search, Gemini Tool-Calling AI Coach & WHO PM2.5 Exposure (Merged with Production Garmin Personal API)
 
 ### Added

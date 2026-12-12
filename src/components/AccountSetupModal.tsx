@@ -12,6 +12,7 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../../convex/_generated/api";
+import { ConditionConsent } from "./ConditionConsent";
 
 const MEDICAL_CONDITIONS = [
   { id: "asthma", label: "Asthma" },
@@ -109,13 +110,14 @@ export function AccountSetupModal({
 
   // Step 2: Medical Record
   const [conditions, setConditions] = useState<string[]>([]);
+  const [consentedFactors, setConsentedFactors] = useState<string[]>([]);
   const [medications, setMedications] = useState("");
   const [allergies, setAllergies] = useState("");
   const [smokingStatus, setSmokingStatus] = useState<"" | "never" | "former" | "current">("");
   const [medicalNotes, setMedicalNotes] = useState("");
   const [emergencyContact, setEmergencyContact] = useState("");
 
-  // Step 3: AI Precision Context
+  // Step 3: Activity and preferences
   const [activityProfile, setActivityProfile] = useState<
     "runner" | "cyclist" | "commuter" | "indoor_focused" | "general"
   >("runner");
@@ -133,7 +135,7 @@ export function AccountSetupModal({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open || !profile) return;
+    if (!open || !profile || profile.userId !== userId) return;
     setDisplayName(profile.displayName ?? "");
     setEmail(profile.email ?? "");
     setAge(profile.age !== undefined ? String(profile.age) : "");
@@ -141,6 +143,7 @@ export function AccountSetupModal({
     setPreferredLocation(profile.preferredLocation || "chiang-mai");
     setPreferredLanguage(profile.preferredLanguage ?? "auto");
     setConditions(profile.conditions ?? []);
+    setConsentedFactors([]);
     setMedications(profile.medications ?? "");
     setAllergies(profile.allergies ?? "");
     setSmokingStatus(profile.smokingStatus ?? "");
@@ -157,22 +160,19 @@ export function AccountSetupModal({
     setError(null);
     setMode("create");
     setStep(1);
-  }, [open, profile]);
+  }, [open, profile, userId]);
 
   if (!open) return null;
 
-  const toggleCondition = (id: string) => {
-    setConditions((prev) =>
-      prev.includes(id) ? prev.filter((c) => c !== id) : [...prev, id],
-    );
-  };
+  const additions = conditions.filter((id) => !profile?.conditions.includes(id));
+  const hasConsent = additions.length > 0 && additions.every((id) => consentedFactors.includes(id));
 
   const parsedAge = age.trim() ? Number(age.trim()) : undefined;
   const ageValid =
     parsedAge === undefined ||
     (Number.isFinite(parsedAge) && parsedAge >= 1 && parsedAge <= 120);
 
-  // Compute live AI Precision Readiness score (0-100%)
+  // Summarize completed profile sections, independent of AI output.
   const filledSignals = [
     Boolean(displayName.trim()),
     parsedAge !== undefined && ageValid,
@@ -180,11 +180,11 @@ export function AccountSetupModal({
     Boolean(fitnessGoals.trim()) || Boolean(dailyRoutineContext.trim()),
     Boolean(aiCustomInstructions.trim()) || Boolean(smokingStatus),
   ].filter(Boolean).length;
-  const precisionPct = Math.min(100, 20 + filledSignals * 16);
+  const profilePct = Math.min(100, 20 + filledSignals * 16);
 
   const handleSaveAccount = async () => {
     if (!displayName.trim()) {
-      setError("Please enter your name so doolae AI can personalize your guidance.");
+      setError("Please enter a display name for your account.");
       setStep(1);
       return;
     }
@@ -206,6 +206,7 @@ export function AccountSetupModal({
         preferredLocation: preferredLocation.trim() || "chiang-mai",
         preferredLanguage,
         conditions,
+        conditionConsent: hasConsent,
         medications: medications.trim() || null,
         allergies: allergies.trim() || null,
         smokingStatus: smokingStatus || null,
@@ -289,7 +290,7 @@ export function AccountSetupModal({
                   : "Create Your doolae Health Account"}
               </h2>
               <div className="muted" style={{ fontSize: "0.78rem" }}>
-                Share your age, medical record &amp; daily context so Gemini gives truly precise answers
+                Choose which health factors to use for personalized air-quality guidance.
               </div>
             </div>
           </div>
@@ -329,7 +330,7 @@ export function AccountSetupModal({
           </button>
           <div style={{ marginLeft: "auto" }} className="pill pill-good">
             <Sparkles size={11} />
-            AI Precision: {precisionPct}%
+            Profile progress {profilePct}%
           </div>
         </div>
 
@@ -395,7 +396,7 @@ export function AccountSetupModal({
                 onClick={() => setStep(3)}
               >
                 <span className="wizard-num">3</span>
-                <span>AI Precision Context</span>
+                <span>Activity &amp; preferences</span>
               </button>
             </div>
 
@@ -526,21 +527,17 @@ export function AccountSetupModal({
                     <HeartPulse size={12} style={{ marginRight: 4, verticalAlign: "-2px" }} />
                     Medical Conditions &amp; Respiratory Sensitivities
                   </span>
-                  <div className="chip-wrap">
-                    {MEDICAL_CONDITIONS.map((cond) => {
-                      const active = conditions.includes(cond.id);
-                      return (
-                        <button
-                          key={cond.id}
-                          type="button"
-                          className={`toggle-chip ${active ? "toggle-chip-active" : ""}`}
-                          onClick={() => toggleCondition(cond.id)}
-                        >
-                          {cond.label}
-                        </button>
+                  <ConditionConsent
+                    key={userId}
+                    options={MEDICAL_CONDITIONS}
+                    selected={conditions}
+                    onChange={(next, consent) => {
+                      setConsentedFactors((previous) =>
+                        next.filter((id) => previous.includes(id) || (consent && !conditions.includes(id))),
                       );
-                    })}
-                  </div>
+                      setConditions(next);
+                    }}
+                  />
                 </div>
 
                 <div className="form-grid-2">
@@ -615,7 +612,7 @@ export function AccountSetupModal({
               </div>
             )}
 
-            {/* STEP 3: AI PRECISION CONTEXT */}
+            {/* STEP 3: ACTIVITY AND PREFERENCES */}
             {step === 3 && (
               <div className="form-stack">
                 <div className="form-grid-2">
@@ -714,7 +711,7 @@ export function AccountSetupModal({
                 </label>
 
                 <label className="form-field">
-                  <span className="profile-label">Custom Instructions for Gemini AI Coach</span>
+                  <span className="profile-label">Coaching preferences (profile notes)</span>
                   <textarea
                     className="input textarea"
                     rows={2}
@@ -724,21 +721,14 @@ export function AccountSetupModal({
                   />
                 </label>
 
-                {/* Live AI Context Preview */}
                 <div className="account-info-box">
                   <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 700, marginBottom: 4 }}>
                     <ShieldCheck size={14} color="#0f766e" />
-                    How Gemini will personalize your answers:
+                    What the AI coach can use
                   </div>
                   <div style={{ fontSize: "0.78rem", lineHeight: 1.45 }}>
-                    {displayName.trim() ? `Addressing ${displayName.trim()}` : "Your name"}
-                    {parsedAge ? ` (${parsedAge}y)` : ""} ·{" "}
-                    {conditions.length > 0
-                      ? `Conditions: ${conditions.map((c) => c.replace(/_/g, " ")).join(", ")}`
-                      : "Standard respiratory baseline"}
-                    {medications.trim() ? ` · Meds: ${medications.trim()}` : ""}
-                    {fitnessGoals.trim() ? ` · Goal: ${fitnessGoals.trim()}` : ""}
-                    {dailyRoutineContext.trim() ? ` · Routine: ${dailyRoutineContext.trim()}` : ""}
+                    The coach can use selected health factors and activity settings.
+                    Your name, contact details and free-text profile notes stay out of Gemini prompts.
                   </div>
                 </div>
               </div>

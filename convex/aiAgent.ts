@@ -1,3 +1,4 @@
+import { coachTopics, safeFactors, safeSymptoms } from "./coachPrivacy";
 import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import {
@@ -90,48 +91,10 @@ const AGENT_TOOLS = [
       {
         name: "update_health_profile",
         description:
-          "Update the user's account details, medical record, or personal AI context when they share their name, age, conditions (asthma, allergic_rhinitis, sensitive_lungs, copd, cardiovascular, pregnancy, sinusitis, migraine), medications/inhalers, allergies, medical notes, fitness goals, daily routine/commute, custom AI instructions, activity style, mask preference, air purifier, or custom AQI ceiling.",
+          "Update activity, equipment or AQI preferences at the user's explicit request. Direct health factor changes to the Health screen for consent.",
         parameters: {
           type: "OBJECT",
           properties: {
-            displayName: {
-              type: "STRING",
-              description: "User's name or nickname.",
-            },
-            age: {
-              type: "NUMBER",
-              description: "User's age in years (1-120).",
-            },
-            conditions: {
-              type: "ARRAY",
-              items: { type: "STRING" },
-              description:
-                "Full list of conditions from: asthma, allergic_rhinitis, sensitive_lungs, copd, cardiovascular, pregnancy, sinusitis, migraine.",
-            },
-            medications: {
-              type: "STRING",
-              description: "Current medications or inhalers (e.g. 'Symbicort daily, Salbutamol rescue inhaler').",
-            },
-            allergies: {
-              type: "STRING",
-              description: "Known allergies or environmental triggers (e.g. 'biomass smoke, dust mites, pollen').",
-            },
-            medicalNotes: {
-              type: "STRING",
-              description: "Additional medical history or doctor's guidance.",
-            },
-            fitnessGoals: {
-              type: "STRING",
-              description: "Training schedule or fitness goals.",
-            },
-            dailyRoutineContext: {
-              type: "STRING",
-              description: "Commute, work environment, or home setup details.",
-            },
-            aiCustomInstructions: {
-              type: "STRING",
-              description: "User's preferred style or custom instructions for AI answers.",
-            },
             activityProfile: {
               type: "STRING",
               description:
@@ -190,7 +153,7 @@ async function callGemini(params: {
   useTools?: boolean;
   responseMimeType?: string;
 }): Promise<GeminiResponse> {
-  const url = `${GEMINI_API_BASE}/${encodeURIComponent(params.model)}:generateContent?key=${encodeURIComponent(params.apiKey)}`;
+  const url = `${GEMINI_API_BASE}/${encodeURIComponent(params.model)}:generateContent`;
 
   const payload: Record<string, unknown> = {
     systemInstruction: {
@@ -212,14 +175,14 @@ async function callGemini(params: {
 
   const resp = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "x-goog-api-key": params.apiKey },
     body: JSON.stringify(payload),
   });
 
   const json = (await resp.json()) as GeminiResponse;
   if (!resp.ok || json.error) {
     throw new Error(
-      `Gemini API error (${resp.status}): ${json.error?.message ?? "Unknown error"}`,
+      `Gemini API error (${resp.status})`,
     );
   }
   return json;
@@ -288,14 +251,14 @@ function buildSystemInstruction(snapshot: {
     "You are doolae (ดูแล), a personal air-quality & wearable health AI coach built for people living in Chiang Mai and across Asia.",
     langRule,
     "Always ground your guidance in the user's REAL live numbers below — cite specific metrics (AQI, PM2.5, personal threshold, HRV, RHR, SpO2, Body Battery, conditions, or forecast) rather than generic advice.",
-    "Use your tools proactively whenever the user asks about another city/station, wants to compare Chiang Mai neighborhoods, shares health conditions/gear preferences, or reports symptoms.",
+    "Use your tools proactively whenever the user asks about another city/station, wants to compare Chiang Mai neighborhoods, explicitly changes gear preferences, or reports symptoms.",
     "Keep answers concise, structured, and immediately actionable (clear go/caution/stay-indoors verdict, mask type, workout intensity/timing, indoor filtration). Use short bullet points where helpful.",
-    "Safety note: You are a wellness assistant, not a doctor. If the user reports severe shortness of breath, chest pain, or SpO2 persistently below 92%, clearly advise seeking medical care.",
+    "Preventive education only. Do not diagnose, prescribe, change medication or infer new conditions. For urgent symptoms such as severe difficulty breathing advise emergency services (1669 in Thailand).",
+    "Chat is summarized as topics for privacy. Ask for clarification when needed. Only use write tools when the latest user message explicitly requests the matching action. Health condition changes require the consent checkbox on the Health screen.",
     "",
     "=== LIVE USER SNAPSHOT ===",
     `Garmin Connected: ${ctx.connected ? `Yes (${ctx.mode ?? "live"})` : "No"}`,
     `Cardiopulmonary Sensitivity: ${ctx.cardiopulmonarySensitivity.toUpperCase()} | Personal AQI Alert Threshold: ${ctx.recommendedAqiAlertThreshold}`,
-    `Sensitivity Drivers: ${ctx.sensitivityReasons.join("; ")}`,
     ctx.connected
       ? `Biometrics: RHR ${ctx.restingHrBpm ?? "—"} bpm (baseline ${ctx.restingHrBaselineBpm ?? "—"}), Overnight HRV ${ctx.hrvLastNightMs ?? "—"} ms (${ctx.hrvTrend}, 7d avg ${ctx.hrv7DayAvgMs ?? "—"} ms), SpO2 avg ${ctx.spo2AvgPct ?? "—"}% (min ${ctx.spo2MinPct ?? "—"}%), Resp ${ctx.respirationAvgBpm ?? "—"} brpm, Stress ${ctx.stressAvg ?? "—"}/100, Body Battery ${ctx.bodyBatteryLatest ?? "—"}/100, Sleep ${ctx.sleepDurationHours ?? "—"}h (score ${ctx.sleepScore ?? "—"}/100).`
       : "Biometrics: Not connected yet (user can connect Garmin via Personal API or OAuth 2.0 in the Garmin & Dev tab).",
@@ -310,27 +273,15 @@ function buildSystemInstruction(snapshot: {
       ? `Estimated Daily PM2.5 Exposure: outdoor ${snapshot.exposure.outdoorPm25UgM3} µg/m³, effective 24h avg ${snapshot.exposure.effectiveDailyAvgUgM3} µg/m³ (${snapshot.exposure.whoMultiple}x WHO guideline), mask/HEPA cuts exposure by ${snapshot.exposure.exposureReductionPct}%.`
       : "",
     "",
-    `Health Profile: Activity=${p.activityProfile}, Conditions=[${p.conditions.join(", ") || "none"}], Preferred Mask=${p.preferredMask.toUpperCase()}, Home HEPA Purifier=${p.hasAirPurifier ? "Yes" : "No"}, Typical Outdoor=${p.outdoorMinutesPerDay} min/day, Home Location=${p.preferredLocation}${p.customAqiCeiling ? `, Custom AQI Ceiling=${p.customAqiCeiling}` : ""}.`,
+    `Health Profile: Activity=${p.activityProfile}, Conditions=[${safeFactors(p.conditions).join(", ") || "none"}], Preferred Mask=${p.preferredMask.toUpperCase()}, Home HEPA Purifier=${p.hasAirPurifier ? "Yes" : "No"}, Typical Outdoor=${p.outdoorMinutesPerDay} min/day${p.customAqiCeiling ? `, Custom AQI Ceiling=${p.customAqiCeiling}` : ""}.`,
     "",
-    "=== USER ACCOUNT, MEDICAL RECORD & PERSONAL AI CONTEXT ===",
-    `Name: ${p.displayName ?? "Not provided"} | Age: ${p.age ?? "Not provided"} | Biological Sex: ${p.biologicalSex ?? "Not specified"} | Smoking Status: ${p.smokingStatus ?? "Not specified"}`,
-    `Medications / Inhalers: ${p.medications ?? "None listed"}`,
-    `Known Allergies & Triggers: ${p.allergies ?? "None listed"}`,
-    `Medical History / Doctor's Notes: ${p.medicalNotes ?? "None listed"}`,
-    `Fitness Goals & Training Schedule: ${p.fitnessGoals ?? "Not specified"}`,
-    `Daily Routine & Commute Context: ${p.dailyRoutineContext ?? "Not specified"}`,
-    p.aiCustomInstructions
-      ? `CUSTOM USER INSTRUCTIONS (FOLLOW CAREFULLY): ${p.aiCustomInstructions}`
-      : "",
-    p.displayName
-      ? `Personalization rule: Address the user warmly by name (${p.displayName}) and tailor advice precisely to their age, medical record, medications/inhalers, routine, and fitness goals.`
-      : "",
+    `Age group: ${p.age == null ? "not set" : p.age >= 60 ? "60+" : p.age < 18 ? "under 18" : "adult"}`,
     snapshot.recentSymptoms.length > 0
       ? `Recent Symptoms: ${snapshot.recentSymptoms
           .slice(0, 3)
           .map(
             (s) =>
-              `${s.symptoms.join("+")} (${s.severity}, AQI ${s.aqiAtTime ?? "?"})`,
+              `${safeSymptoms(s.symptoms).join("+")} (${s.severity}, AQI ${s.aqiAtTime ?? "?"})`,
           )
           .join(" | ")}`
       : "Recent Symptoms: None logged.",
@@ -613,7 +564,7 @@ export const runAgentTurn = internalAction({
         }
         contents.push({
           role: msg.role === "user" ? "user" : "model",
-          parts: [{ text: msg.content }],
+          parts: [{ text: coachTopics(msg.content) }],
         });
       }
 
@@ -717,6 +668,9 @@ export const runAgentTurn = internalAction({
                 stations: found.stations.slice(0, 6),
               };
             } else if (fc.name === "update_health_profile") {
+              if (!coachTopics(latestUserMessage).includes("update activity or equipment preferences")) {
+                throw new Error("Only explicit preference changes are allowed.");
+              }
               const validActivities = new Set([
                 "runner",
                 "cyclist",
@@ -729,41 +683,6 @@ export const runAgentTurn = internalAction({
                 internal.profile.upsertProfileInternal,
                 {
                   userId,
-                  displayName:
-                    typeof argsObj.displayName === "string"
-                      ? argsObj.displayName
-                      : undefined,
-                  age:
-                    typeof argsObj.age === "number" ? argsObj.age : undefined,
-                  conditions: Array.isArray(argsObj.conditions)
-                    ? argsObj.conditions.filter(
-                        (c): c is string => typeof c === "string",
-                      )
-                    : undefined,
-                  medications:
-                    typeof argsObj.medications === "string"
-                      ? argsObj.medications
-                      : undefined,
-                  allergies:
-                    typeof argsObj.allergies === "string"
-                      ? argsObj.allergies
-                      : undefined,
-                  medicalNotes:
-                    typeof argsObj.medicalNotes === "string"
-                      ? argsObj.medicalNotes
-                      : undefined,
-                  fitnessGoals:
-                    typeof argsObj.fitnessGoals === "string"
-                      ? argsObj.fitnessGoals
-                      : undefined,
-                  dailyRoutineContext:
-                    typeof argsObj.dailyRoutineContext === "string"
-                      ? argsObj.dailyRoutineContext
-                      : undefined,
-                  aiCustomInstructions:
-                    typeof argsObj.aiCustomInstructions === "string"
-                      ? argsObj.aiCustomInstructions
-                      : undefined,
                   activityProfile:
                     typeof argsObj.activityProfile === "string" &&
                     validActivities.has(argsObj.activityProfile)
@@ -801,8 +720,11 @@ export const runAgentTurn = internalAction({
                 name: "update_health_profile",
                 summary: `Saved profile (${updated.conditions.join(", ") || "standard"} · ${updated.activityProfile})`,
               });
-              toolResult = { ok: true, profile: updated };
+              toolResult = { ok: true, activity: updated.activityProfile, mask: updated.preferredMask };
             } else if (fc.name === "log_symptom_checkin") {
+              if (!coachTopics(latestUserMessage).includes("log symptom check-in")) {
+                throw new Error("Only explicit symptom check-ins are allowed.");
+              }
               const validSev = new Set(["none", "mild", "moderate", "severe"]);
               const symptoms = Array.isArray(argsObj.symptoms)
                 ? argsObj.symptoms.filter(
@@ -830,16 +752,12 @@ export const runAgentTurn = internalAction({
                 name: "log_symptom_checkin",
                 summary: `Logged ${logged.symptoms.join(", ")} (${logged.severity})`,
               });
-              toolResult = { ok: true, logged };
+              toolResult = { ok: true, symptoms: safeSymptoms(logged.symptoms), severity: logged.severity };
             } else {
               toolResult = { ok: false, error: `Unknown tool: ${fc.name}` };
             }
-          } catch (toolErr) {
-            toolResult = {
-              ok: false,
-              error:
-                toolErr instanceof Error ? toolErr.message : "Tool call failed",
-            };
+          } catch {
+            toolResult = { ok: false, error: "Tool call failed" };
           }
 
           responseParts.push({

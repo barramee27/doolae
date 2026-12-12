@@ -32,8 +32,8 @@ const STARTER_PROMPTS = [
     text: "วันนี้ค่าฝุ่น PM2.5 ที่เชียงใหม่และค่าสุขภาพ Garmin ของฉันเป็นยังไงบ้าง ออกไปวิ่งกลางแจ้งได้ไหม?",
   },
   {
-    label: "Log asthma + dry throat",
-    text: "Please note in my health profile that I have mild asthma, and log a mild dry throat symptom right now. How does that change my air-quality plan?",
+    label: "Log a mild dry throat",
+    text: "Log a mild dry throat symptom right now. How does that change my air-quality plan?",
   },
 ];
 
@@ -200,7 +200,7 @@ export function AiCoachPanel({ userId, onOpenAccountSetup }: Props) {
               <div style={{ maxWidth: 460, margin: "0 auto", fontSize: 13 }}>
                 I can read your live Garmin HRV/RHR/SpO2, check &amp; compare
                 real AQICN stations across Chiang Mai or Thailand, update your
-                health profile, and log symptoms — in English or ภาษาไทย.
+                activity preferences, and log symptoms in English or ภาษาไทย. Gemini receives topic summaries and selected metrics. Names, contact details and private notes stay out of prompts. Use Health to add conditions.
               </div>
             </div>
           ) : (
@@ -300,7 +300,7 @@ export function AiCoachPanel({ userId, onOpenAccountSetup }: Props) {
       <aside className="card coach-sidebar">
         <p className="section-kicker">Grounded Agent Context</p>
         <h3 className="section-title" style={{ fontSize: 16, marginBottom: 12 }}>
-          What Gemini Sees Live
+          Your dashboard context
         </h3>
 
         <div className="stack" style={{ gap: 12 }}>
@@ -411,7 +411,7 @@ export function AiCoachPanel({ userId, onOpenAccountSetup }: Props) {
                 <code>search_local_stations</code> — compare local monitors
               </li>
               <li>
-                <code>update_health_profile</code> — save conditions &amp; gear
+                <code>update_health_profile</code> — save activity &amp; gear
               </li>
               <li>
                 <code>log_symptom_checkin</code> — log symptoms + vitals

@@ -1,0 +1,623 @@
+{
+  "meta": {
+    "project": "Doolae (ดูแล) — Team #8 HUGCOEUR, Grok Bot Hackathon Chiang Mai 2026",
+    "purpose": "Verified dataset for the interactive 3D Chiang Mai PM2.5 map (MapLibre GL JS)",
+    "generated_at": "2026-12-12 12:58 Asia/Bangkok (UTC+7)",
+    "coordinate_note": "snapshot.json in the prototype has NO lat/lng. Station coordinates were taken from the official Air4Thai feed https://air4thai.pcd.go.th/services/getNewAQI_JSON.php (lat/long fields), fetched 2026-12-12 ~12:52 UTC+7. The box's curl rejects Air4Thai's TLS chain (unable to get local issuer certificate), same issue noted for the prototype.",
+    "district_centroid_note": "District centroids come from the 'lat'/'lon' centroid fields of chingchai/OpenGISData-Thailand districts.geojson (filtered pro_code 50). They are polygon centroids, not town centres.",
+    "target_repo_note": "barramee27/doolae on GitHub (main, last push 2026-12-12 12:36 UTC+7) is currently a Vite + React 19 + TypeScript + Convex app focused on Garmin Health + AQICN (US AQI scale in convex/airQuality.ts classifyAqi). The Thai AQI bands below come from the original prototype rules.ts. Keep Thai AQI separate from AQICN US AQI.",
+    "simulated_scenario": {
+      "label": "Simulated high pollution",
+      "thai_aqi": 134,
+      "pm25_ugm3": 50,
+      "applies_to": "every station",
+      "source": "prototype app.ts About text"
+    }
+  },
+  "aqi_bands": [
+    {
+      "level": 0,
+      "aqi_range": "0–25",
+      "max_aqi": 25,
+      "name_en": "Very good",
+      "color_name": "Blue",
+      "hue": "#58b0d5",
+      "ink": "#155b80",
+      "pm25_24h_ugm3": "0–15.0"
+    },
+    {
+      "level": 1,
+      "aqi_range": "26–50",
+      "max_aqi": 50,
+      "name_en": "Good",
+      "color_name": "Green",
+      "hue": "#39a775",
+      "ink": "#13664d",
+      "pm25_24h_ugm3": "15.1–25.0"
+    },
+    {
+      "level": 2,
+      "aqi_range": "51–100",
+      "max_aqi": 100,
+      "name_en": "Moderate",
+      "color_name": "Yellow",
+      "hue": "#dfb027",
+      "ink": "#725309",
+      "pm25_24h_ugm3": "25.1–37.5"
+    },
+    {
+      "level": 3,
+      "aqi_range": "101–200",
+      "max_aqi": 200,
+      "name_en": "Health effects possible",
+      "color_name": "Orange",
+      "hue": "#e9893e",
+      "ink": "#994109",
+      "pm25_24h_ugm3": "37.6–75.0"
+    },
+    {
+      "level": 4,
+      "aqi_range": "201+",
+      "max_aqi": null,
+      "name_en": "Unhealthy",
+      "color_name": "Red",
+      "hue": "#d55d5f",
+      "ink": "#a52d31",
+      "pm25_24h_ugm3": "75.1+"
+    }
+  ],
+  "aqi_bands_source": {
+    "doolae_colors": "/workspace/doolae-prototype/doolae/rules.ts (bands[])",
+    "official_thai_aqi": "https://www.pcd.go.th/pcd_news/30028/ (PCD announcement B.E. 2566: 5 levels blue/green/yellow/orange/red; PM2.5 24h standard 37.5 µg/m³)",
+    "aqi_vs_pm25": "https://www.pcd.go.th/pcd_news/34396/ (AQI is unitless and can be driven by any of 6 pollutants; PM2.5 is reported as a 24-hour average in µg/m³)"
+  },
+  "air4thai_stations": [
+    {
+      "id": "35t",
+      "lat": 18.840732,
+      "lng": 98.96978,
+      "station_type": "GROUND",
+      "name_th": "ศูนย์ราชการจังหวัดเชียงใหม่",
+      "name_en_doolae": "Chiang Mai City Hall",
+      "name_en_air4thai": "City Hall, Chiangmai",
+      "area_th": "ช้างเผือก · เมืองเชียงใหม่",
+      "area_en": "Chang Phueak",
+      "district_code": "5001",
+      "snapshot_2026_12_12_1100": {
+        "pm25": 24.6,
+        "aqi": 49
+      },
+      "live_2026_12_12_1200": {
+        "pm25": 25.2,
+        "aqi": 51
+      }
+    },
+    {
+      "id": "36t",
+      "lat": 18.7909333,
+      "lng": 98.99,
+      "station_type": "GROUND",
+      "name_th": "โรงเรียนยุพราชวิทยาลัย",
+      "name_en_doolae": "Yupparaj Wittayalai School",
+      "name_en_air4thai": "Yupparaj Wittayalai School",
+      "area_th": "ศรีภูมิ · เมืองเชียงใหม่",
+      "area_en": "Si Phum",
+      "district_code": "5001",
+      "snapshot_2026_12_12_1100": {
+        "pm25": 23.5,
+        "aqi": 46
+      },
+      "live_2026_12_12_1200": {
+        "pm25": 23.1,
+        "aqi": 45
+      }
+    },
+    {
+      "id": "o24",
+      "lat": 18.804927991545483,
+      "lng": 98.90067742883527,
+      "station_type": "MOBILE",
+      "name_th": "พระตำหนักภูพิงคราชนิเวศน์",
+      "name_en_doolae": "Phuping Palace",
+      "name_en_air4thai": "Phuping Palace",
+      "area_th": "สุเทพ · เมืองเชียงใหม่",
+      "area_en": "Suthep",
+      "district_code": "5001",
+      "note_en": "On Doi Suthep, above the valley floor — lowest reading of the six",
+      "snapshot_2026_12_12_1100": {
+        "pm25": 10.9,
+        "aqi": 18
+      },
+      "live_2026_12_12_1200": {
+        "pm25": 11.2,
+        "aqi": 19
+      }
+    },
+    {
+      "id": "o31",
+      "lat": 19.593889,
+      "lng": 98.961667,
+      "station_type": "MOBILE",
+      "name_th": "สำนักงานเทศบาลตำบลเมืองนะ",
+      "name_en_doolae": "Mueang Na Municipality Office",
+      "name_en_air4thai": "Mueang Na Subdistrict Municipality Office",
+      "area_th": "เมืองนะ · เชียงดาว",
+      "area_en": "Mueang Na · Chiang Dao",
+      "district_code": "5004",
+      "snapshot_2026_12_12_1100": {
+        "pm25": 21.8,
+        "aqi": 42
+      },
+      "live_2026_12_12_1200": {
+        "pm25": 21.3,
+        "aqi": 41
+      }
+    },
+    {
+      "id": "o59",
+      "lat": 18.172495,
+      "lng": 98.61069,
+      "station_type": "MOBILE",
+      "name_th": "การไฟฟ้าส่วนภูมิภาค สาขา อำเภอฮอด",
+      "name_en_doolae": "Provincial Electricity Authority, Hot branch",
+      "name_en_air4thai": "Provincial Electricity Authority, Hot District Branch",
+      "area_th": "หางดง · ฮอด",
+      "area_en": "Hang Dong · Hot",
+      "district_code": "5016",
+      "snapshot_2026_12_12_1100": {
+        "pm25": 26.7,
+        "aqi": 57
+      },
+      "live_2026_12_12_1200": {
+        "pm25": 26,
+        "aqi": 55
+      }
+    },
+    {
+      "id": "o75",
+      "lat": 18.498031077863562,
+      "lng": 98.37993945955468,
+      "station_type": "MOBILE",
+      "name_th": "โรงพยาบาลเทพรัตนเวชชานุกูล เฉลิมพระเกียรติ 60 พรรษา (โรงพยาบาลแม่แจ่ม)",
+      "name_en_doolae": "Thepparat Wetchanukul Hospital",
+      "name_en_air4thai": "Thepparat Wetchanukul Hospital, 60 th Anniversary Celebration (Mae Chaem Hospital)",
+      "area_th": "ช่างเคิ่ง · แม่แจ่ม",
+      "area_en": "Chang Khoeng · Mae Chaem",
+      "district_code": "5003",
+      "snapshot_2026_12_12_1100": {
+        "pm25": 16.3,
+        "aqi": 29
+      },
+      "live_2026_12_12_1200": {
+        "pm25": 16.3,
+        "aqi": 29
+      }
+    }
+  ],
+  "chiang_mai_zones_and_hotspots": {
+    "topography": [
+      {
+        "fact": "Upper northern Thailand smoke haze is driven by 3 factors: basin geography surrounded by mountain ranges; calm wind and high pressure causing low vertical mixing so pollutants are trapped in the basin; and open burning (forest fires and crop-residue burning), which peaks in the dry season. Vehicle traffic is the main year-round city source.",
+        "source": "https://www.cmu.ac.th/en/article/0d6d9f3e-7030-4555-a941-cc668e7f1feb"
+      },
+      {
+        "fact": "Chiang Mai, the largest city in northern Thailand, sits in the Chiang Mai–Lamphun Basin (~310 m above sea level at its lowest point), surrounded by mountains; temperature inversion, low wind speed and a low-precipitation period from November to April worsen haze, especially February–March.",
+        "source": "https://par.nsf.gov/servlets/purl/10159613"
+      },
+      {
+        "fact": "The Chiang Mai valley runs north–south and is surrounded by mountains higher than 1 km on all sides; mixing-layer height is inhibited in the dry season (below ~1.5 km in Jan–Mar), which correlates with higher PM.",
+        "source": "https://www.frontiersin.org/journals/earth-science/articles/10.3389/feart.2019.00308/full"
+      },
+      {
+        "fact": "Chiang Mai terrain ranges roughly 100–2,500 m; PM10 exceedances are linked to weak wind; winds from the south-west (highlands and large biomass-burned areas) can carry pollutants into the basin. Feed maize is widely grown in Mae Chaem, Chiang Dao, Doi Tao and Phrao.",
+        "source": "https://doi.org/10.14456/jstel.2018.19"
+      },
+      {
+        "fact": "Chiang Mai is a flat plain basin surrounded by mountains; strong dry-season temperature inversions plus calm wind let pollutants accumulate. The near-biomass-burning site in Chiang Dao averaged higher dry-season PM2.5 than urban sites.",
+        "source": "https://archive.lib.cmu.ac.th/full/T/2016/envs9082016cakme_ch4.pdf"
+      }
+    ],
+    "hotspot_evidence": [
+      {
+        "fact": "On 31 Mar 2024 the Chiang Mai wildfire/haze centre reported 90 hotspots in 17 districts: Chiang Dao 16, Hot 11, Omkoi 10, Mae Chaem 10, Mae Taeng 8, Fang 6, Samoeng 5, Chai Prakan 5, Mae Wang 5, Doi Tao 4, Mae Rim 2, Phrao 2, Wiang Haeng 2, and 1 each in Galyani Vadhana, Mae On, Mae Ai, Chom Thong. Highest 24h reading: Ban Arunothai Hospital, Chiang Dao, 460 µg/m³.",
+        "source": "https://www.bangkokpost.com/thailand/general/2768424/haze-wont-budge-from-chiang-mai",
+        "caveat": "Historical burning-season snapshot, NOT current conditions. Use only to label 'historically hotspot-prone districts'."
+      }
+    ],
+    "districts": [
+      {
+        "code": "5001",
+        "name_th": "เมืองเชียงใหม่",
+        "name_en": "Mueang Chiang Mai",
+        "centroid_lat": 18.790826,
+        "centroid_lng": 98.955604,
+        "area_sqkm": 173.7,
+        "air4thai_station_ids": [
+          "35t",
+          "36t",
+          "o24"
+        ],
+        "hotspots_reported_2024_03_31": 0,
+        "data_note": "Has Air4Thai station reading(s)"
+      },
+      {
+        "code": "5002",
+        "name_th": "จอมทอง",
+        "name_en": "Chom Thong",
+        "centroid_lat": 18.371551,
+        "centroid_lng": 98.603704,
+        "area_sqkm": 1108,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 1,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5003",
+        "name_th": "แม่แจ่ม",
+        "name_en": "Mae Chaem",
+        "centroid_lat": 18.608203,
+        "centroid_lng": 98.306192,
+        "area_sqkm": 2811.1,
+        "air4thai_station_ids": [
+          "o75"
+        ],
+        "hotspots_reported_2024_03_31": 10,
+        "data_note": "Has Air4Thai station reading(s)"
+      },
+      {
+        "code": "5004",
+        "name_th": "เชียงดาว",
+        "name_en": "Chiang Dao",
+        "centroid_lat": 19.505016,
+        "centroid_lng": 98.909747,
+        "area_sqkm": 2071.9,
+        "air4thai_station_ids": [
+          "o31"
+        ],
+        "hotspots_reported_2024_03_31": 16,
+        "data_note": "Has Air4Thai station reading(s)"
+      },
+      {
+        "code": "5005",
+        "name_th": "ดอยสะเก็ด",
+        "name_en": "Doi Saket",
+        "centroid_lat": 18.939305,
+        "centroid_lng": 99.216506,
+        "area_sqkm": 651.3,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 0,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5006",
+        "name_th": "แม่แตง",
+        "name_en": "Mae Taeng",
+        "centroid_lat": 19.180417,
+        "centroid_lng": 98.850954,
+        "area_sqkm": 1417.6,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 8,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5007",
+        "name_th": "แม่ริม",
+        "name_en": "Mae Rim",
+        "centroid_lat": 18.941213,
+        "centroid_lng": 98.878483,
+        "area_sqkm": 460.4,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 2,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5008",
+        "name_th": "สะเมิง",
+        "name_en": "Samoeng",
+        "centroid_lat": 18.90942,
+        "centroid_lng": 98.636074,
+        "area_sqkm": 1056.5,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 5,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5009",
+        "name_th": "ฝาง",
+        "name_en": "Fang",
+        "centroid_lat": 19.885435,
+        "centroid_lng": 99.162651,
+        "area_sqkm": 841.5,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 6,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5010",
+        "name_th": "แม่อาย",
+        "name_en": "Mae Ai",
+        "centroid_lat": 20.000617,
+        "centroid_lng": 99.327996,
+        "area_sqkm": 755.9,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 1,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5011",
+        "name_th": "พร้าว",
+        "name_en": "Phrao",
+        "centroid_lat": 19.293541,
+        "centroid_lng": 99.218436,
+        "area_sqkm": 1280.9,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 2,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5012",
+        "name_th": "สันป่าตอง",
+        "name_en": "San Pa Tong",
+        "centroid_lat": 18.606265,
+        "centroid_lng": 98.877319,
+        "area_sqkm": 177.4,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 0,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5013",
+        "name_th": "สันกำแพง",
+        "name_en": "San Kamphaeng",
+        "centroid_lat": 18.734492,
+        "centroid_lng": 99.163413,
+        "area_sqkm": 245.1,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 0,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5014",
+        "name_th": "สันทราย",
+        "name_en": "San Sai",
+        "centroid_lat": 18.955124,
+        "centroid_lng": 99.030726,
+        "area_sqkm": 342.3,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 0,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5015",
+        "name_th": "หางดง",
+        "name_en": "Hang Dong",
+        "centroid_lat": 18.734915,
+        "centroid_lng": 98.879557,
+        "area_sqkm": 271.9,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 0,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5016",
+        "name_th": "ฮอด",
+        "name_en": "Hot",
+        "centroid_lat": 18.113855,
+        "centroid_lng": 98.476419,
+        "area_sqkm": 1497.1,
+        "air4thai_station_ids": [
+          "o59"
+        ],
+        "hotspots_reported_2024_03_31": 11,
+        "data_note": "Has Air4Thai station reading(s)"
+      },
+      {
+        "code": "5017",
+        "name_th": "ดอยเต่า",
+        "name_en": "Doi Tao",
+        "centroid_lat": 17.905855,
+        "centroid_lng": 98.674944,
+        "area_sqkm": 851.1,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 4,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5018",
+        "name_th": "อมก๋อย",
+        "name_en": "Omkoi",
+        "centroid_lat": 17.680296,
+        "centroid_lng": 98.33589,
+        "area_sqkm": 2815.7,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 10,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5019",
+        "name_th": "สารภี",
+        "name_en": "Saraphi",
+        "centroid_lat": 18.697863,
+        "centroid_lng": 99.019637,
+        "area_sqkm": 106.7,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 0,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5020",
+        "name_th": "เวียงแหง",
+        "name_en": "Wiang Haeng",
+        "centroid_lat": 19.588812,
+        "centroid_lng": 98.662746,
+        "area_sqkm": 789.3,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 2,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5021",
+        "name_th": "ไชยปราการ",
+        "name_en": "Chai Prakan",
+        "centroid_lat": 19.680611,
+        "centroid_lng": 99.172898,
+        "area_sqkm": 497.8,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 5,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5022",
+        "name_th": "แม่วาง",
+        "name_en": "Mae Wang",
+        "centroid_lat": 18.665869,
+        "centroid_lng": 98.654844,
+        "area_sqkm": 619,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 5,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5023",
+        "name_th": "แม่ออน",
+        "name_en": "Mae On",
+        "centroid_lat": 18.743869,
+        "centroid_lng": 99.298402,
+        "area_sqkm": 469.2,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 1,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5024",
+        "name_th": "ดอยหล่อ",
+        "name_en": "Doi Lo",
+        "centroid_lat": 18.532529,
+        "centroid_lng": 98.753749,
+        "area_sqkm": 222.7,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 0,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      },
+      {
+        "code": "5025",
+        "name_th": "กัลยาณิวัฒนา",
+        "name_en": "Galyani Vadhana",
+        "centroid_lat": 19.011778,
+        "centroid_lng": 98.318348,
+        "area_sqkm": 522.7,
+        "air4thai_station_ids": [],
+        "hotspots_reported_2024_03_31": 1,
+        "data_note": "No Air4Thai station in Doolae's 6-station set — show as 'no station data', never invent a value"
+      }
+    ],
+    "district_source": "https://raw.githubusercontent.com/chingchai/OpenGISData-Thailand/master/districts.geojson (CC BY 4.0)"
+  },
+  "map_resources": {
+    "library": {
+      "name": "MapLibre GL JS",
+      "license": "BSD, no API key",
+      "docs_3d_terrain": "https://maplibre.org/maplibre-gl-js/docs/examples/3d-terrain/",
+      "install": "npm i maplibre-gl"
+    },
+    "terrain_dem": {
+      "url": "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png",
+      "encoding": "terrarium",
+      "tileSize": 256,
+      "maxzoom": 15,
+      "api_key": false,
+      "verified": "HTTP 200 image/png for tile 10/793/457 (covers Chiang Mai city); Access-Control-Allow-Origin: * ; decoded centre elevation 325 m",
+      "attribution": "Terrain Tiles / Mapzen — https://registry.opendata.aws/terrain-tiles/",
+      "sources": [
+        "https://github.com/ipshu-codes/hoc/blob/main/src/components/MapView.tsx",
+        "https://ademyuksel.com/en/resources/maplibre-terrain-3d/",
+        "https://ts-maps.stacksjs.com/concepts/terrain"
+      ]
+    },
+    "terrain_dem_alternative": {
+      "url": "https://tiles.mapterhorn.com/tilejson.json",
+      "verified": "HTTP 200",
+      "source": "https://maplibre.org/maplibre-gl-js/docs/examples/3d-terrain/"
+    },
+    "basemap_styles": [
+      {
+        "url": "https://tiles.openfreemap.org/styles/positron",
+        "note": "light, fits Doolae white/teal design",
+        "verified": "HTTP 200 application/json, CORS *"
+      },
+      {
+        "url": "https://tiles.openfreemap.org/styles/liberty",
+        "note": "more detailed",
+        "verified": "HTTP 200 application/json, CORS *"
+      }
+    ],
+    "basemap_source": "https://openfreemap.org/quick_start/",
+    "district_geojson": [
+      {
+        "url": "https://raw.githubusercontent.com/chingchai/OpenGISData-Thailand/master/districts.geojson",
+        "verified": "HTTP 200, 928 districts; 25 in Chiang Mai (pro_code 50)",
+        "filter": "properties.pro_code === '50'",
+        "license": "CC BY 4.0",
+        "fields": [
+          "amp_code",
+          "amp_th",
+          "amp_en",
+          "pro_code",
+          "lat",
+          "lon"
+        ]
+      },
+      {
+        "url": "https://cdn.jsdelivr.net/gh/GeoThai/boundaries@v2026.12.7/districts.geojson",
+        "verified": "HTTP 200 application/geo+json, 928 districts; 25 in Chiang Mai",
+        "filter": "properties.province_code === '50'",
+        "license": "CC BY 3.0 IGO (shapes) / CC BY 4.0 (names)",
+        "fields": [
+          "code",
+          "province_code",
+          "name_th",
+          "name_en"
+        ]
+      }
+    ],
+    "local_chiang_mai_districts_geojson": "/workspace/doolae-chiangmai-districts.geojson (25 Chiang Mai districts extracted from chingchai, 99 KB; bbox lng 98.045–99.571, lat 17.242–20.147). Copy into repo public/data/.",
+    "recommended_camera": {
+      "center_lnglat": [
+        98.985,
+        18.788
+      ],
+      "note": "Start over Mueang Chiang Mai; fit bounds to province bbox for overview",
+      "pitch": 60,
+      "bearing": -20,
+      "terrain_exaggeration": 1.4
+    }
+  },
+  "sources": [
+    "https://air4thai.pcd.go.th/services/getNewAQI_JSON.php",
+    "https://www.cmu.ac.th/en/article/0d6d9f3e-7030-4555-a941-cc668e7f1feb",
+    "https://www.bangkokpost.com/thailand/general/2768424/haze-wont-budge-from-chiang-mai",
+    "https://doi.org/10.14456/jstel.2018.19",
+    "https://archive.lib.cmu.ac.th/full/T/2016/envs9082016cakme_ch4.pdf",
+    "https://par.nsf.gov/servlets/purl/10159613",
+    "https://pmc.ncbi.nlm.nih.gov/articles/PMC12846012/",
+    "https://pmc.ncbi.nlm.nih.gov/articles/PMC13735284/",
+    "https://www.frontiersin.org/journals/earth-science/articles/10.3389/feart.2019.00308/full",
+    "https://github.com/chingchai/OpenGISData-Thailand",
+    "https://github.com/GeoThai/boundaries",
+    "https://cdn.jsdelivr.net/gh/GeoThai/boundaries@v2026.12.7/provinces.geojson",
+    "https://data.humdata.org/dataset/cod-ab-tha",
+    "https://maplibre.org/maplibre-gl-js/docs/examples/3d-terrain/",
+    "https://registry.opendata.aws/terrain-tiles/",
+    "https://github.com/ipshu-codes/hoc/blob/main/src/components/MapView.tsx",
+    "https://ademyuksel.com/en/resources/maplibre-terrain-3d/",
+    "https://ts-maps.stacksjs.com/concepts/terrain",
+    "https://openfreemap.org/quick_start/",
+    "https://tiles.openfreemap.org/styles/positron",
+    "https://tiles.openfreemap.org/styles/liberty",
+    "https://www.pcd.go.th/pcd_news/30028/",
+    "https://www.pcd.go.th/pcd_news/34396/",
+    "https://www.pcd.go.th/pcd_news/29901/",
+    "https://hia.anamai.moph.go.th/web-upload/12xb1c83353535e43f224a05e184d8fd75a/202312/m_magazine/35644/4638/file_download/d60c93c274189333beb5a8c9073cd2e3.pdf",
+    "https://www.thaipbs.or.th/news/content/574083"
+  ]
+}

@@ -1,0 +1,139 @@
+.df-card {
+  padding: 19px 23px 10px;
+}
+.df-card header,
+.df-score,
+.df-connections,
+.df-buttons button,
+.df-device,
+.df-goal :is(h3, strong, label) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.df-card header h2 {
+  font-size: 1.15em;
+}
+.df-card header img {
+  flex-shrink: 0;
+}
+.df-card p {
+  margin: 7px 0 13px;
+  font-size: 0.94em;
+}
+.df-score,
+.df-stars {
+  font-weight: 760;
+  color: #804500;
+  background: #fff6df;
+  padding: 7px 12px;
+  min-height: 44px;
+  margin-left: auto;
+  border-radius: 30px;
+  white-space: nowrap;
+  font-size: 0.87em;
+}
+.df-buttons {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.df-buttons button {
+  padding: 12px 3px;
+  flex-direction: column;
+  gap: 6px;
+  background: #eaf7f6;
+  font-size: 0.85em;
+  line-height: 1.25;
+  color: #086760;
+  border-radius: 16px;
+  font-weight: 660;
+  min-height: 64px;
+}
+.df-connections {
+  min-height: 44px;
+  color: var(--teal);
+  font-size: 0.86em;
+  font-weight: 650;
+  text-align: left;
+  width: 100%;
+  margin-top: 4px;
+}
+.df-connections svg:last-child {
+  margin-left: auto;
+}
+.df-device {
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.df-device small,
+.df-goal small {
+  color: var(--muted);
+}
+.df-stars {
+  border-radius: 15px;
+  padding: 12px 16px;
+  font-size: 1.1em;
+  margin: 10px 0;
+}
+.df-goal {
+  padding: 17px 0;
+  border-bottom: 1px solid var(--line);
+}
+.df-goal h3,
+.df-goal strong {
+  color: var(--teal);
+  margin-bottom: 7px;
+}
+.df-goal label {
+  min-height: 44px;
+  font-size: 0.9em;
+  margin-bottom: 8px;
+}
+.df-goal input {
+  width: 22px;
+  height: 22px;
+  accent-color: var(--teal);
+  flex-shrink: 0;
+}
+.df-goal .da-primary:disabled {
+  cursor: default;
+  color: #415565;
+  background: #e1edf4;
+}
+@media (max-width: 520px) {
+  .df-card {
+    padding: 14px 16px 6px;
+  }
+  .df-card header {
+    gap: 7px;
+  }
+  .df-card header img {
+    width: 40px;
+    height: auto;
+  }
+  .df-card header h2 {
+    font-size: 1.04em;
+  }
+  .df-score {
+    font-size: 0.8em;
+    gap: 4px;
+    padding-inline: 8px;
+  }
+  .df-buttons {
+    gap: 5px;
+  }
+  .df-buttons button {
+    font-size: 0.76em;
+  }
+  .df-card p {
+    font-size: 0.88em;
+  }
+}
+@media (max-width: 350px) {
+  .df-buttons {
+    grid-template-columns: 1fr 1fr;
+  }
+}

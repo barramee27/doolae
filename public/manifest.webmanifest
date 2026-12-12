@@ -1,0 +1,15 @@
+{
+ "id": "./",
+ "name": "Doolae ดูแล · Family air health",
+ "short_name": "Doolae",
+ "description": "Chiang Mai air, daily guidance and family care",
+ "scope": "./",
+ "start_url": "./",
+ "theme_color": "#EEF4FC",
+ "background_color": "#EEF4FC",
+ "display": "standalone",
+ "icons": [
+   { "src": "doolae-192.png", "sizes": "192x192", "type": "image/png" },
+   { "src": "doolae-512.png", "sizes": "512x512", "type": "image/png" }
+ ]
+}

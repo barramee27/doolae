@@ -1,0 +1,5 @@
+/_generated/*
+!/_generated/api.ts
+!/_generated/component.ts
+!/_generated/dataModel.ts
+!/_generated/server.ts

@@ -1,15 +1,52 @@
-# doolae — Personal Air-Quality AI Assistant (Production Garmin + Live AQICN + Gemini)
+# Doolae ดูแล · HUGCOEUR ทีมฮักเกอร์
 
-**doolae** (ดูแล) is a personal air-quality and wearable-health AI assistant built on **Convex + Vite + React + TypeScript**. It combines:
+**Same Air. Different People. Different Needs.** Team 8, Grok Bot Hackathon Chiang Mai 2026.
 
-- **Real Garmin Connect Integration (Zero Mock/Demo Data)**:
-  1. **Garmin Connect Personal API** (`https://personal.connectapi.garmin.com`) — official self-serve API key flow for individual accounts (works immediately on `localhost` with zero partner review and no webhook tunnel).
-  2. **Garmin Connect Developer Program Health API** — OAuth 2.0 with PKCE (`S256`) + Push, Ping/Pull, Deregistration, and User Permissions webhooks for multi-user production deployments.
-- **Live Air Quality (`AQICN / WAQI API`)**: Real-time station feeds requiring a real `AQICN_TOKEN` (no demo fallback), Chiang Mai & Thailand quick presets, live neighborhood station search & comparison, multi-day PM2.5 forecast chart, and hourly auto-refresh cron.
-- **Gemini Tool-Calling AI Coach (`gemini-3.5-flash-lite`)**: Bilingual conversational assistant (strictly auto-matching **English** & **ภาษาไทย**) grounded in your account, medical record, medications, fitness goals, daily commute, Garmin biometrics, and live AQICN feed — with 4 live Convex-backed tools (`fetch_city_air_quality`, `search_local_stations`, `update_health_profile`, `log_symptom_checkin`) and structured EN/TH **AI Daily Briefings**.
-- **Account, Medical Record & WHO PM2.5 Exposure**: 3-step account onboarding wizard (Name, Email sign-in recovery, Age, Conditions, Medications/Inhalers, Allergies, Doctor's Notes, Fitness Goals, Commute Routine, Custom AI Rules), 1-tap symptom journal, and EPA-breakpoint WHO 24h PM2.5 exposure calculator.
+A family AI assistant for days when the air turns unhealthy. A grandchild can watch a station near Grandma's home on their own phone, ask an adult to check on her and plan a suitable activity together. Grandma does not need an account or a phone.
 
-## Stack
+## Start the demo
+
+Use Node 24 and npm. The default app runs without credentials.
+
+```sh
+npm ci
+npm run check
+npm run dev
+```
+
+Open the [team introduction](http://localhost:5173/#team) and choose **Open demo**. English, Thai and 119% text are available without signing in.
+
+1. Select **Simulated high pollution**. The scenario uses **Thai AQI 134** and **PM2.5 50.0 µg/m³**. The default running advice for a healthy adult is to shorten the outdoor run.
+2. Choose **Elderly (60+)** and **Asthma**. Nothing sensitive activates until the consent checkbox is selected. The plan changes to an indoor run and a reminder to follow the person's existing care plan. Open the explanation, citations and read-aloud controls.
+3. Open **Alerts** for a family example. The simulation sends no notification. In Live mode a caregiver can opt in, pin a station and receive a device or in-app alert when a fresh reading crosses from below 101 to at least 101. Monitoring requires a visible caregiver tab. No remote push, emergency dispatch or family contact is sent.
+4. Explore **Care shop** for a sample mask and filter basket. No payments, addresses or orders are collected. **AR walk** offers three illustrated Ang Kaew stops. Finish the preview for a virtual star. A separate 60 m activity is available with a current live Thai AQI of 100 or below. Optional camera and GPS stay on this device. This is a phone prototype, not a verified campus route or headset release. Stars are local to the session. A guardian confirms child routines.
+5. Open **Map (3D)**, tap a pin and explore the basin and the historical 31 March 2024 hotspot context. **Learn** provides two adaptive questions. **Settings** shows progress, sources, reset and the link to the existing dashboard.
+
+## Sponsor integrations
+
+| Integration | How to use it | Without configuration |
+| --- | --- | --- |
+| Grok | The server uses `XAI_API_KEY` and optional `XAI_MODEL` at `POST /api/explain`. Grok selects approved preventive explanations and adjustments. The server chooses the profile branch locally. | The UI labels built-in explanations. |
+| Exa | Set server-only `EXA_API_KEY`. The endpoint ranks results matching reviewed public health URLs. The basin uses the supplied Exa research. | Curated citations remain clickable. |
+| Convex | Use the local steps below for development. Configure `VITE_CONVEX_URL` only after deploying compatible functions to an authorized backend. Guest preferences and progress are synchronized as AES-GCM ciphertext in a separate component. | Display settings, activity and quiz progress stay in the browser. Sensitive selections disappear on reload. |
+| MEXTY.ai | Set `VITE_MEXTY_COURSE_URL` to the team's published HTTPS lesson on mexty.ai and rebuild. | The built-in bilingual quiz still works, including offline after the public app shell has been cached. |
+| ElevenLabs | Configure server-only `ELEVENLABS_API_KEY` and optional `ELEVENLABS_VOICE_ID`. `POST /api/voice` reads only the approved recommendation. | The browser tries its own speech engine and reports unavailable voices. |
+| Vercel | Deploy this directory with the Vite preset, Node 24, `npm run build`, output `dist`, and the Node functions in `api/`. | Vite development and preview also serve the same four handlers locally. |
+
+Never place provider secrets in VITE variables or the repository. Use Vercel's protected environment settings or an ignored .env.local for development. Set per-provider budgets and deployment-level rate limits before large events. The built-in endpoint limits are per warm function instance. Generated Convex bindings are included for clean CI builds.
+
+## Measurement and safety boundaries
+
+- `GET /api/air` reads [Air4Thai](https://air4thai.pcd.go.th/) using verified TLS and five-minute coalescing. Missing intermediate certificates are supplied from the [public Let's Encrypt chain](https://letsencrypt.org/certificates/). The index is the station's overall **Thai AQI**. PM2.5 is a separate mass concentration. Weather is current [Open-Meteo](https://open-meteo.com/) temperature and relative humidity at the public station, including when air is simulated.
+- Missing, future or older-than-two-hour live observations suppress guidance. Failed feeds show the **Archived snapshot**, 12 December 2026 at 11:00 ICT, with guidance paused. Other districts stay grey. The archived and scenario data never enter the Garmin or AQICN tables.
+- The map uses [MapLibre](https://maplibre.org/), [OpenFreeMap](https://openfreemap.org/), [OpenStreetMap](https://www.openstreetmap.org/copyright) and [Terrarium elevation tiles](https://registry.opendata.aws/terrain-tiles/). Terrain is loaded on demand. A 2D district view is available where WebGL or base tiles are unavailable.
+- The supplied station catalog assigns 35t to 5001. Its coordinates fall in 5007 in the supplied simplified polygons. Both source files are unchanged. The city average follows the catalog using 35t and 36t, excluding hill station o24. No readings are inferred for unmonitored districts.
+- Follow [Thai Department of Health guidance](https://www.anamai.moph.go.th/th/news-anamai/44896), [WHO risk communication](https://www.who.int/news-room/questions-and-answers/item/air-pollution-personal-interventions-and-risk-communication) and [asthma care plans](https://www.nhs.uk/conditions/asthma/). Preventive education only. Call 1669 for an emergency in Thailand.
+- The original Garmin and AQICN dashboard lives at `?view=garmin` with a configured Convex backend. The OAuth return still opens it. Apple Health, WHOOP and Health Connect are roadmap items. No identifiable profile fields or raw chat text enter external AI requests. Coach chat uses an allowlist of Thai and English topics, so unusual requests may require clarification. Use Health to approve new conditions. The original account flow is separate from anonymous guest storage. Use synthetic accounts during judging.
+
+## Team dashboard setup
+
+### Stack
 
 - **Backend**: [Convex](https://docs.convex.dev/) (indexed schema, reactive queries, mutations, actions, HTTP actions, cron jobs, typed `env`)
 - **Frontend**: Vite 6 + React 19 + TypeScript
@@ -68,7 +105,7 @@ In Terminal 2:
 npm run dev
 ```
 
-Open `http://localhost:5173`. Complete the 3-step **Create Account** wizard to save your name, age, medical record, medications, and AI precision context, then explore your personalized live Chiang Mai AQI, Gemini AI Coach, WHO PM2.5 Exposure Calculator, and real Garmin metrics.
+Open `http://localhost:5173/?view=garmin`. Complete the 3-step **Create Account** wizard to save your name, age, medical record, medications, and AI precision context, then explore your personalized live Chiang Mai AQI, Gemini AI Coach, WHO PM2.5 Exposure Calculator, and real Garmin metrics.
 
 ### 6. Typecheck & Production Build
 
@@ -79,7 +116,9 @@ npm run build
 
 ---
 
-## Production Deploy (`@convex-dev/static-hosting`)
+## Optional legacy Convex static hosting
+
+This command targets the existing Convex app. The Vercel handlers in `api/` need Vercel or the local Vite server.
 
 From a machine logged into Convex:
 

@@ -1,0 +1,193 @@
+.da-learn {
+  display: grid;
+  gap: 1em;
+  align-items: start;
+  color: var(--navy, #1e2a4a);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.da-learn > article {
+  min-width: 0;
+  padding: clamp(1em, 4vw, 1.65em);
+  background: #fff;
+  border-radius: 24px;
+  box-shadow: 0 4px 18px #1e2a4a0a;
+}
+.da-learn :is(h2, h3, p) {
+  margin: 0;
+}
+.da-learn :is(h2, h3) {
+  font-weight: 700;
+  line-height: 1.35;
+  text-wrap: pretty;
+  margin: 0.55em 0;
+}
+.da-learn h2 {
+  font-size: 1.55em;
+}
+.da-learn h3 {
+  font-size: 1.24em;
+}
+.da-learn p {
+  color: #435974;
+}
+.da-learn :is(.dl-label, .dl-progress, .dl-feedback strong, .dl-next, a) {
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+}
+.da-learn svg {
+  flex: none;
+}
+.da-learn .dl-label {
+  color: var(--teal, #0f766e);
+  font-size: 0.94em;
+  font-weight: 700;
+}
+.da-learn .dl-progress {
+  margin-top: 1.45em;
+  justify-content: space-between;
+  color: #475b78;
+  font-size: 0.92em;
+}
+.da-learn .dl-progress strong {
+  flex: none;
+  color: var(--teal, #0f766e);
+}
+.da-learn progress {
+  display: block;
+  margin-top: 0.45em;
+  width: 100%;
+  height: 0.48em;
+  border: 0;
+  border-radius: 1em;
+  overflow: hidden;
+  background: #e4ecf5;
+  accent-color: var(--teal, #0f766e);
+  appearance: none;
+}
+.da-learn progress::-webkit-progress-bar {
+  background: #e4ecf5;
+}
+.da-learn progress::-webkit-progress-value {
+  background: var(--teal, #0f766e);
+  border-radius: 1em;
+}
+.da-learn progress::-moz-progress-bar {
+  background: var(--teal, #0f766e);
+  border-radius: 1em;
+}
+.da-learn .dl-options {
+  display: grid;
+  gap: 0.62em;
+  margin-top: 1em;
+}
+.da-learn :is(button, a) {
+  min-width: 44px;
+  min-height: 44px;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.da-learn button {
+  padding: 0.77em 0.92em;
+  text-align: start;
+  border-radius: 16px;
+  border: 1px solid #d6e2ef;
+  background: #fff;
+  font-weight: 550;
+}
+.da-learn .dl-options button {
+  display: flex;
+  align-items: center;
+  gap: 0.68em;
+}
+.da-learn .dl-options span {
+  flex: none;
+  width: 1.95em;
+  height: 1.95em;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  background: #eef4fc;
+  border-radius: 50%;
+}
+.da-learn [aria-disabled="true"] {
+  cursor: default;
+}
+@media (hover: hover) {
+  .da-learn .dl-options button:not([aria-disabled="true"]):hover {
+    border-color: var(--teal, #0f766e);
+  }
+  .da-learn .dl-next:hover {
+    background: #125c56;
+  }
+}
+.da-learn button.dl-correct {
+  border-color: var(--teal, #0f766e);
+}
+.da-learn button.dl-retry {
+  border-color: #b4641c;
+}
+.da-learn .dl-correct span {
+  color: #fff;
+  background: var(--teal, #0f766e);
+}
+.da-learn .dl-retry span {
+  color: #88410b;
+  background: #fff2de;
+}
+.da-learn .dl-feedback {
+  padding: 0.9em 1em;
+  color: #0e685e;
+  background: #e9f9f5;
+  border-radius: 16px;
+}
+.da-learn .dl-options + div .dl-feedback {
+  margin-top: 1em;
+}
+.da-learn .dl-feedback p {
+  color: inherit;
+  margin-top: 0.24em;
+}
+.da-learn .dl-hint {
+  color: #84450c;
+  background: #fff6e8;
+}
+.da-learn .dl-next {
+  margin-top: 1em;
+  justify-content: center;
+  width: 100%;
+  border: 0;
+  color: #fff;
+  background: var(--teal, #0f766e);
+  font-weight: 700;
+}
+.da-learn .dl-course {
+  font-size: 0.94em;
+  padding-inline: 0.55em;
+}
+.da-learn a {
+  width: fit-content;
+  color: var(--teal, #0f766e);
+  text-decoration: underline;
+  text-underline-offset: 0.23em;
+  font-weight: 700;
+}
+.da-learn :is(button, a):focus-visible {
+  outline: 3px solid #086c98;
+  outline-offset: 3px;
+}
+@media (min-width: 800px) {
+  .da-learn {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+    grid-template-rows: auto 1fr;
+  }
+  .da-learn .dl-quiz {
+    grid-row: 1 / span 2;
+    grid-column: 2;
+  }
+  .da-learn .dl-course {
+    grid-column: 1;
+  }
+}

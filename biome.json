@@ -1,0 +1,8 @@
+{
+  "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+  "css": { "parser": { "tailwindDirectives": true } },
+  "overrides": [{
+    "includes": ["src/chiangmai/app.css"],
+    "linter": { "rules": { "style": { "noDescendingSpecificity": "off" }} }
+  }]
+}

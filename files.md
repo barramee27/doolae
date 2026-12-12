@@ -1,5 +1,13 @@
 # Project File Map (`files.md`)
 
+## Chiang Mai
+
+- `src/chiangmai/` contains the four-tab guest app, health rules, anonymous settings, family tools, map, walk, shopping demo and team opener.
+- `public/data/` holds the supplied snapshot, six stations and 25 district boundaries. `public/doolae-sw.js` handles public assets and local notifications.
+- `api/` and `server/` contain the Vercel handlers and server-only provider logic.
+- `convex/chiangMaiPrefs.ts`, `convex/components/guestPrefs/` and `convex/coachPrivacy.ts` isolate anonymous sync and minimize external AI context.
+- `tests/` covers measurement, consent, privacy, sponsor endpoints and rewards.
+
 ## Root Configuration & Documentation
 
 - `package.json` / `package-lock.json` — Dependencies (`convex`, `@convex-dev/static-hosting`, `react`, `react-dom`, `lucide-react`, `vite`, `typescript`) and npm scripts (`dev`, `build`, `typecheck`, `convex:dev`, `convex:dev:anon`, `deploy`).
@@ -34,7 +42,7 @@
 
 ## React Frontend (`src/`)
 
-- `src/main.tsx` — Mounts `ConvexProvider` + `ConvexReactClient` from `VITE_CONVEX_URL`.
+- `src/main.tsx` — Mounts the guest app and lazily loads the Garmin dashboard when configured.
 - `src/vite-env.d.ts` — Vite client TypeScript definitions.
 - `src/index.css` — Responsive design system for tabbed navigation, hero status banner, AI briefing grid, AI coach chat & tool-call badges, 3-step account/medical wizard modal, station search, forecast spark bars, PM2.5 exposure calculator, two-path Garmin onboarding, and sync/webhook tables.
 - `src/lib/userId.ts` — Per-browser user identity helpers (`getOrCreateUserId`, `setStoredUserId`, `resetAnonymousUserId`) stored in `localStorage`.

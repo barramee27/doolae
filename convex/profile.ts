@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internalMutation, mutation, query } from "./_generated/server";
 
 const languageValidator = v.union(
@@ -108,6 +108,7 @@ const upsertProfileArgs = {
   preferredLocation: v.optional(v.string()),
   preferredLanguage: v.optional(languageValidator),
   conditions: v.optional(v.array(v.string())),
+  conditionConsent: v.optional(v.boolean()),
   medications: v.optional(v.union(v.string(), v.null())),
   allergies: v.optional(v.union(v.string(), v.null())),
   medicalNotes: v.optional(v.union(v.string(), v.null())),
@@ -152,6 +153,7 @@ async function applyUpsertProfile(
     preferredLocation?: string;
     preferredLanguage?: "auto" | "en" | "th";
     conditions?: string[];
+    conditionConsent?: boolean;
     medications?: string | null;
     allergies?: string | null;
     medicalNotes?: string | null;
@@ -175,6 +177,14 @@ async function applyUpsertProfile(
     .unique();
 
   const base = existing ?? defaultUserProfile(args.userId);
+  const conditions: string[] = args.conditions === undefined
+    ? base.conditions
+    : Array.from(new Set(args.conditions.map((c) => c.trim().toLowerCase()).filter(Boolean)));
+
+  // Only the newly enabled factors require consent. The flag is never written into the profile.
+  if (args.conditionConsent !== true && conditions.some((c) => !base.conditions.includes(c))) {
+    throw new ConvexError("Confirm consent before adding a health condition.");
+  }
 
   let normalizedEmail = base.email;
   if (args.email !== undefined) {
@@ -239,14 +249,7 @@ async function applyUpsertProfile(
         ? args.preferredLocation.trim() || "chiang-mai"
         : base.preferredLocation,
     preferredLanguage: args.preferredLanguage ?? base.preferredLanguage,
-    conditions:
-      args.conditions !== undefined
-        ? Array.from(
-            new Set(
-              args.conditions.map((c) => c.trim().toLowerCase()).filter(Boolean),
-            ),
-          )
-        : base.conditions,
+    conditions,
     medications: resolveOptionalText(args.medications, base.medications, 400),
     allergies: resolveOptionalText(args.allergies, base.allergies, 300),
     medicalNotes: resolveOptionalText(args.medicalNotes, base.medicalNotes, 800),
