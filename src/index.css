@@ -1636,3 +1636,92 @@ code {
   padding: 1px 5px;
   border-radius: 5px;
 }
+
+/* ---- Chiang Mai VR Walk Page ---- */
+.vr-card {
+  padding: 18px 20px 20px;
+}
+
+.vr-stage {
+  position: relative;
+  width: 100%;
+  height: clamp(540px, 74vh, 800px);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: #0f1a15;
+}
+
+.vr-stage-expanded {
+  height: calc(100vh - 135px);
+  min-height: 620px;
+}
+
+.vr-loading {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 24px;
+  text-align: center;
+  color: #e6f4f1;
+  background: linear-gradient(160deg, #0f1a15 0%, #123630 100%);
+}
+
+.vr-loading strong {
+  display: block;
+  font-size: 16px;
+}
+
+.vr-loading p {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: rgba(230, 244, 241, 0.78);
+}
+
+.vr-iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  background: #0f1a15;
+}
+
+.vr-iframe-ready {
+  opacity: 1;
+}
+
+.vr-info-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.vr-place-th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+  margin: -2px 0 6px;
+}
+
+@media (max-width: 960px) {
+  .vr-info-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 600px) {
+  .vr-stage {
+    height: clamp(480px, 72vh, 680px);
+  }
+
+  .vr-info-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -3,6 +3,7 @@ import { useQuery } from "convex/react";
 import {
   Activity,
   Bot,
+  Glasses,
   LayoutDashboard,
   RotateCcw,
   Sparkles,
@@ -26,13 +27,53 @@ import { GarminMetricsPanel } from "./components/GarminMetricsPanel";
 import { UserContextAndAqiPanel } from "./components/UserContextAndAqiPanel";
 import { WebhookLogPanel } from "./components/WebhookLogPanel";
 import { AccountSetupModal } from "./components/AccountSetupModal";
+import { VrWalkPage } from "./components/VrWalkPage";
 
-type AppTab = "overview" | "coach" | "health" | "developer";
+type AppTab = "overview" | "coach" | "health" | "vr" | "developer";
+
+const BASE_PATH = import.meta.env.BASE_URL.endsWith("/")
+  ? import.meta.env.BASE_URL
+  : `${import.meta.env.BASE_URL}/`;
+
+function isVrWalkLocation(): boolean {
+  const pathname = window.location.pathname.replace(/\/+$/, "");
+  const vrPath = `${BASE_PATH}vr-walk`.replace(/\/+$/, "");
+  return pathname === vrPath || window.location.hash === "#vr-walk";
+}
 
 export default function App() {
   const [userId, setUserId] = useState<string>(() => getOrCreateUserId());
-  const [activeTab, setActiveTab] = useState<AppTab>("overview");
+  const [activeTab, setActiveTab] = useState<AppTab>(() =>
+    isVrWalkLocation() ? "vr" : "overview",
+  );
   const [accountModalOpen, setAccountModalOpen] = useState(false);
+
+  const handleSelectTab = (nextTab: AppTab) => {
+    setActiveTab(nextTab);
+    try {
+      const search = window.location.search;
+      if (nextTab === "vr") {
+        if (!isVrWalkLocation()) {
+          window.history.pushState({}, "", `${BASE_PATH}vr-walk${search}`);
+        }
+      } else if (isVrWalkLocation()) {
+        window.history.pushState({}, "", `${BASE_PATH}${search}`);
+      }
+    } catch {
+      // ignore history errors in restricted contexts
+    }
+  };
+
+  useEffect(() => {
+    const onPopState = () => {
+      setActiveTab((current) => {
+        if (isVrWalkLocation()) return "vr";
+        return current === "vr" ? "overview" : current;
+      });
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, []);
 
   const config = useQuery(api.garminData.getIntegrationConfig);
   const dashboard = useQuery(api.garminData.getGarminDashboard, { userId });
@@ -157,7 +198,7 @@ export default function App() {
         <button
           type="button"
           className={`tab-btn ${activeTab === "overview" ? "tab-btn-active" : ""}`}
-          onClick={() => setActiveTab("overview")}
+          onClick={() => handleSelectTab("overview")}
         >
           <LayoutDashboard size={15} />
           Overview
@@ -165,7 +206,7 @@ export default function App() {
         <button
           type="button"
           className={`tab-btn ${activeTab === "coach" ? "tab-btn-active" : ""}`}
-          onClick={() => setActiveTab("coach")}
+          onClick={() => handleSelectTab("coach")}
         >
           <Bot size={15} />
           AI Coach
@@ -176,15 +217,23 @@ export default function App() {
         <button
           type="button"
           className={`tab-btn ${activeTab === "health" ? "tab-btn-active" : ""}`}
-          onClick={() => setActiveTab("health")}
+          onClick={() => handleSelectTab("health")}
         >
           <Activity size={15} />
           Health &amp; Exposure
         </button>
         <button
           type="button"
+          className={`tab-btn ${activeTab === "vr" ? "tab-btn-active" : ""}`}
+          onClick={() => handleSelectTab("vr")}
+        >
+          <Glasses size={15} />
+          VR Walk
+        </button>
+        <button
+          type="button"
           className={`tab-btn ${activeTab === "developer" ? "tab-btn-active" : ""}`}
-          onClick={() => setActiveTab("developer")}
+          onClick={() => handleSelectTab("developer")}
         >
           <Wrench size={15} />
           Garmin &amp; Dev
@@ -217,8 +266,9 @@ export default function App() {
           <>
             <HeroStatusBanner
               aqiData={aqiData}
-              onOpenCoach={() => setActiveTab("coach")}
-              onOpenGarmin={() => setActiveTab("developer")}
+              onOpenCoach={() => handleSelectTab("coach")}
+              onOpenGarmin={() => handleSelectTab("developer")}
+              onOpenVrWalk={() => handleSelectTab("vr")}
             />
 
             <AiBriefingCard
@@ -254,6 +304,8 @@ export default function App() {
             />
           </>
         )}
+
+        {activeTab === "vr" && <VrWalkPage aqiData={aqiData} />}
 
         {activeTab === "developer" && (
           <>

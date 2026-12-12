@@ -1,5 +1,16 @@
 # Changelog (`changelog.md`)
 
+## 2026-12-12 — Chiang Mai VR Walk Page (`Doolae-VR-Walk.html`)
+
+### Added
+- **Static VR Walk Experience (`public/doolae-vr-walk.html`)**: Added the self-contained WebGL 2 & WebXR `Doolae · เดินเที่ยวเชียงใหม่ VR` bundle verbatim in `public/` so Vite emits it at `dist/doolae-vr-walk.html` and `@convex-dev/static-hosting` serves it directly with its original strict CSP intact.
+- **VR Walk Page & Navigation (`src/components/VrWalkPage.tsx`, `src/App.tsx`, `src/components/HeroStatusBanner.tsx`, `src/index.css`)**:
+  - Added a dedicated **VR Walk** tab to the main navigation bar synced with `/vr-walk` (and `#vr-walk`) URL routing + browser history (`popstate`).
+  - Embedded the Chiang Mai VR Walk (Ang Kaew Reservoir, Chiang Mai University, Wat Phra That Doi Suthep) with live outdoor AQI status pill, Theater Height toggle, Reload control, Open Full Tab standalone link, and landmark/WebXR controls cards.
+  - Added a direct **Chiang Mai VR Walk** / **Take Smoke-Free VR Walk** quick-launch CTA to `HeroStatusBanner`.
+
+---
+
 ## 2026-12-12 — Full Platform Upgrade: Account & Medical Record Onboarding, Live AQICN Forecasts/Search, Gemini Tool-Calling AI Coach & WHO PM2.5 Exposure (Merged with Production Garmin Personal API)
 
 ### Added
