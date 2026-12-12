@@ -95,6 +95,7 @@ export function AccountSetupModal({
   const upsertProfile = useMutation(api.profile.upsertProfile);
   const setEmailPassword = useAction(api.profile.setEmailPassword);
   const signInByEmail = useAction(api.profile.signInByEmail);
+  const claimLegacyEmailAccount = useAction(api.profile.claimLegacyEmailAccount);
   const refreshAirQuality = useAction(api.airQuality.refreshAirQuality);
 
   const [mode, setMode] = useState<"create" | "signin">("create");
@@ -134,6 +135,9 @@ export function AccountSetupModal({
   // Sign-in state
   const [signInEmail, setSignInEmail] = useState("");
   const [signInPassword, setSignInPassword] = useState("");
+  const [legacyRecoveryMode, setLegacyRecoveryMode] = useState(false);
+  const [legacyNewPassword, setLegacyNewPassword] = useState("");
+  const [legacyConfirmPassword, setLegacyConfirmPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -143,6 +147,9 @@ export function AccountSetupModal({
     setEmail(profile.email ?? "");
     setAccountPassword("");
     setSignInPassword("");
+    setLegacyRecoveryMode(false);
+    setLegacyNewPassword("");
+    setLegacyConfirmPassword("");
     setAge(profile.age !== undefined ? String(profile.age) : "");
     setBiologicalSex(profile.biologicalSex ?? "");
     setPreferredLocation(profile.preferredLocation || "chiang-mai");
@@ -289,6 +296,13 @@ export function AccountSetupModal({
         password: signInPassword,
       });
       if (!res.found) {
+        if (res.needsPasswordSetup) {
+          setSignInPassword("");
+          setLegacyNewPassword("");
+          setLegacyConfirmPassword("");
+          setLegacyRecoveryMode(true);
+          return;
+        }
         setError(res.error);
         return;
       }
@@ -297,6 +311,45 @@ export function AccountSetupModal({
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLegacyRecovery = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!signInEmail.trim()) {
+      setError("Enter the email address saved on your existing account.");
+      return;
+    }
+    if (legacyNewPassword.length < 8) {
+      setError("Password must be at least 8 characters.");
+      return;
+    }
+    if (legacyNewPassword !== legacyConfirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await claimLegacyEmailAccount({
+        email: signInEmail.trim(),
+        password: legacyNewPassword,
+      });
+      if (!res.found) {
+        setError(res.error);
+        return;
+      }
+      setLegacyNewPassword("");
+      setLegacyConfirmPassword("");
+      setLegacyRecoveryMode(false);
+      onSwitchAccount(res.userId);
+      onClose();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Account recovery failed.",
+      );
     } finally {
       setBusy(false);
     }
@@ -344,6 +397,7 @@ export function AccountSetupModal({
             className={`toggle-chip ${mode === "create" ? "toggle-chip-active" : ""}`}
             onClick={() => {
               setMode("create");
+              setLegacyRecoveryMode(false);
               setError(null);
             }}
           >
@@ -355,6 +409,7 @@ export function AccountSetupModal({
             className={`toggle-chip ${mode === "signin" ? "toggle-chip-active" : ""}`}
             onClick={() => {
               setMode("signin");
+              setLegacyRecoveryMode(false);
               setError(null);
             }}
           >
@@ -374,48 +429,147 @@ export function AccountSetupModal({
         )}
 
         {mode === "signin" ? (
-          <form onSubmit={(e) => void handleSignIn(e)} className="modal-body">
-            <div className="account-info-box">
-              Enter your email and password to restore your medical record, Garmin connection, symptom journal, and Gemini AI chat history.
-            </div>
-            <label className="form-field">
-              <span className="profile-label">Account Email Address</span>
-              <input
-                type="email"
-                className="input"
-                autoComplete="email"
-                placeholder="you@example.com"
-                value={signInEmail}
-                onChange={(e) => setSignInEmail(e.target.value)}
-                required
-              />
-            </label>
-            <label className="form-field">
-              <span className="profile-label">Password</span>
-              <input
-                type="password"
-                className="input"
-                autoComplete="current-password"
-                placeholder="Enter your account password"
-                value={signInPassword}
-                onChange={(e) => setSignInPassword(e.target.value)}
-                required
-              />
-            </label>
-            <div className="modal-footer">
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={onClose}
-              >
-                Cancel
-              </button>
-              <button type="submit" className="btn btn-primary" disabled={busy}>
-                <LogIn size={14} />
-                {busy ? "Loading Account..." : "Sign In & Load Profile"}
-              </button>
-            </div>
-          </form>
+          legacyRecoveryMode ? (
+            <form
+              onSubmit={(e) => void handleLegacyRecovery(e)}
+              className="modal-body"
+            >
+              <div className="account-info-box">
+                This account was created before passwords were required. Set a
+                new password below to secure and restore your medical record,
+                Garmin connection, symptom journal, and Gemini AI chat history.
+              </div>
+              <label className="form-field">
+                <span className="profile-label">Account Email Address</span>
+                <input
+                  type="email"
+                  className="input"
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={signInEmail}
+                  onChange={(e) => setSignInEmail(e.target.value)}
+                  required
+                />
+              </label>
+              <label className="form-field">
+                <span className="profile-label">
+                  New Password (min 8 chars)
+                </span>
+                <input
+                  type="password"
+                  className="input"
+                  autoComplete="new-password"
+                  minLength={8}
+                  placeholder="Create a password (at least 8 characters)"
+                  value={legacyNewPassword}
+                  onChange={(e) => setLegacyNewPassword(e.target.value)}
+                  required
+                />
+              </label>
+              <label className="form-field">
+                <span className="profile-label">Confirm Password</span>
+                <input
+                  type="password"
+                  className="input"
+                  autoComplete="new-password"
+                  minLength={8}
+                  placeholder="Re-enter your new password"
+                  value={legacyConfirmPassword}
+                  onChange={(e) => setLegacyConfirmPassword(e.target.value)}
+                  required
+                />
+              </label>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => {
+                    setLegacyRecoveryMode(false);
+                    setLegacyNewPassword("");
+                    setLegacyConfirmPassword("");
+                    setError(null);
+                  }}
+                >
+                  <ArrowLeft size={14} />
+                  Back to Sign In
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={busy}
+                >
+                  <ShieldCheck size={14} />
+                  {busy
+                    ? "Restoring Account..."
+                    : "Set Password & Restore Account"}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form onSubmit={(e) => void handleSignIn(e)} className="modal-body">
+              <div className="account-info-box">
+                Enter your email and password to restore your medical record,
+                Garmin connection, symptom journal, and Gemini AI chat history.
+              </div>
+              <label className="form-field">
+                <span className="profile-label">Account Email Address</span>
+                <input
+                  type="email"
+                  className="input"
+                  autoComplete="email"
+                  placeholder="you@example.com"
+                  value={signInEmail}
+                  onChange={(e) => setSignInEmail(e.target.value)}
+                  required
+                />
+              </label>
+              <label className="form-field">
+                <span className="profile-label">Password</span>
+                <input
+                  type="password"
+                  className="input"
+                  autoComplete="current-password"
+                  placeholder="Enter your account password"
+                  value={signInPassword}
+                  onChange={(e) => setSignInPassword(e.target.value)}
+                  required
+                />
+              </label>
+              <div>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => {
+                    setSignInPassword("");
+                    setLegacyNewPassword("");
+                    setLegacyConfirmPassword("");
+                    setLegacyRecoveryMode(true);
+                    setError(null);
+                  }}
+                >
+                  Created your account before passwords were required? Set a
+                  password
+                </button>
+              </div>
+              <div className="modal-footer">
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={onClose}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  className="btn btn-primary"
+                  disabled={busy}
+                >
+                  <LogIn size={14} />
+                  {busy ? "Loading Account..." : "Sign In & Load Profile"}
+                </button>
+              </div>
+            </form>
+          )
         ) : (
           <div className="modal-body">
             {/* 3-Step Navigation Pills */}

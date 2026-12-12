@@ -475,16 +475,104 @@ export const getCredentialByEmailInternal = internalQuery({
       .query("accountCredentials")
       .withIndex("by_email", (q) => q.eq("email", email))
       .first();
-    if (!cred) return null;
+    if (cred) {
+      const profile = await ctx.db
+        .query("userProfiles")
+        .withIndex("by_user", (q) => q.eq("userId", cred.userId))
+        .unique();
 
-    const profile = await ctx.db
+      return {
+        kind: "credential" as const,
+        cred,
+        displayName: profile?.displayName,
+      };
+    }
+
+    const legacyProfile = await ctx.db
       .query("userProfiles")
-      .withIndex("by_user", (q) => q.eq("userId", cred.userId))
+      .withIndex("by_email", (q) => q.eq("email", email))
+      .first();
+    if (!legacyProfile) return null;
+
+    const existingCredForUser = await ctx.db
+      .query("accountCredentials")
+      .withIndex("by_user", (q) => q.eq("userId", legacyProfile.userId))
       .unique();
+    if (existingCredForUser) return null;
 
     return {
-      cred,
-      displayName: profile?.displayName,
+      kind: "legacy" as const,
+      userId: legacyProfile.userId,
+      email: legacyProfile.email ?? email,
+      displayName: legacyProfile.displayName,
+    };
+  },
+});
+
+export const claimLegacyCredentialInternal = internalMutation({
+  args: {
+    email: v.string(),
+    passwordHash: v.string(),
+    passwordSalt: v.string(),
+    iterations: v.number(),
+  },
+  handler: async (ctx, args) => {
+    const [existingCredByEmail, legacyProfile] = await Promise.all([
+      ctx.db
+        .query("accountCredentials")
+        .withIndex("by_email", (q) => q.eq("email", args.email))
+        .first(),
+      ctx.db
+        .query("userProfiles")
+        .withIndex("by_email", (q) => q.eq("email", args.email))
+        .first(),
+    ]);
+
+    if (existingCredByEmail) {
+      return {
+        found: false as const,
+        error:
+          "This account already has a password. Please sign in with your email and password.",
+      };
+    }
+
+    if (!legacyProfile) {
+      return {
+        found: false as const,
+        error:
+          "No legacy account found for this email. Switch to Create Account to set one up.",
+      };
+    }
+
+    const existingCredForUser = await ctx.db
+      .query("accountCredentials")
+      .withIndex("by_user", (q) => q.eq("userId", legacyProfile.userId))
+      .unique();
+
+    if (existingCredForUser) {
+      return {
+        found: false as const,
+        error:
+          "This account already has a password. Please sign in with your email and password.",
+      };
+    }
+
+    await ctx.db.insert("accountCredentials", {
+      userId: legacyProfile.userId,
+      email: args.email,
+      passwordHash: args.passwordHash,
+      passwordSalt: args.passwordSalt,
+      iterations: args.iterations,
+      failedAttempts: 0,
+      lockedUntil: undefined,
+      updatedAt: Date.now(),
+    });
+
+    return {
+      found: true as const,
+      userId: legacyProfile.userId,
+      displayName: legacyProfile.displayName ?? args.email.split("@")[0],
+      email: legacyProfile.email ?? args.email,
     };
   },
 });
@@ -569,10 +657,10 @@ export const signInByEmail = action({
     { email, password },
   ): Promise<
     | { found: true; userId: string; displayName: string; email: string }
-    | { found: false; error: string }
+    | { found: false; error: string; needsPasswordSetup?: boolean }
   > => {
     const normalized = email.trim().toLowerCase();
-    if (!normalized || !password) {
+    if (!normalized) {
       return { found: false, error: "Invalid email or password." };
     }
 
@@ -581,6 +669,19 @@ export const signInByEmail = action({
       { email: normalized },
     );
     if (!record) {
+      return { found: false, error: "Invalid email or password." };
+    }
+
+    if (record.kind === "legacy") {
+      return {
+        found: false,
+        needsPasswordSetup: true,
+        error:
+          "This account was created before passwords were required. Set a new password below to secure and restore it.",
+      };
+    }
+
+    if (!password) {
       return { found: false, error: "Invalid email or password." };
     }
 
@@ -618,6 +719,53 @@ export const signInByEmail = action({
       displayName: record.displayName ?? normalized.split("@")[0],
       email: record.cred.email,
     };
+  },
+});
+
+export const claimLegacyEmailAccount = action({
+  args: {
+    email: v.string(),
+    password: v.string(),
+  },
+  handler: async (
+    ctx,
+    { email, password },
+  ): Promise<
+    | { found: true; userId: string; displayName: string; email: string }
+    | { found: false; error: string }
+  > => {
+    const normalized = email.trim().toLowerCase();
+    if (!normalized || !normalized.includes("@")) {
+      return { found: false, error: "Please enter a valid email address." };
+    }
+    if (
+      password.length < MIN_PASSWORD_LENGTH ||
+      password.length > MAX_PASSWORD_LENGTH
+    ) {
+      return {
+        found: false,
+        error: `Password must be between ${MIN_PASSWORD_LENGTH} and ${MAX_PASSWORD_LENGTH} characters.`,
+      };
+    }
+
+    const saltBytes = new Uint8Array(16);
+    crypto.getRandomValues(saltBytes);
+    const passwordSalt = bytesToHex(saltBytes);
+    const passwordHash = await derivePasswordHash(
+      password,
+      passwordSalt,
+      PBKDF2_ITERATIONS,
+    );
+
+    return await ctx.runMutation(
+      internal.profile.claimLegacyCredentialInternal,
+      {
+        email: normalized,
+        passwordHash,
+        passwordSalt,
+        iterations: PBKDF2_ITERATIONS,
+      },
+    );
   },
 });
 
