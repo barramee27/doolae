@@ -28,4 +28,10 @@ crons.interval(
   internal.garmin.syncAllPersonalConnections,
 );
 
+crons.hourly(
+  "run scheduled air-quality shopping agent checks",
+  { minuteUTC: 42 },
+  internal.shoppingAgent.runScheduledChecks,
+);
+
 export default crons;
