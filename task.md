@@ -2,44 +2,40 @@
 
 ## Scope
 
-Build the **Garmin Connect Health API integration** for **doolae** (Convex + Vite + React + TypeScript) and connect its `userContext` summary to live **AQICN (`https://aqicn.org/api`)** air-quality data. Out-of-scope items (purifier control, shopping agent, chat) remain excluded.
+Production-ready **Garmin Health integration** for **doolae** (Convex + Vite + React + TypeScript) with **zero mock/demo data**:
+1. Connect a **real personal Garmin watch locally (and in production)** right away using **Garmin's official Connect Personal API** (`https://personal.connectapi.garmin.com`).
+2. Keep **Garmin Connect Developer Program OAuth 2.0 PKCE + Push/Ping/Deregistration webhooks** ready for multi-user production deployments.
+3. Pair real Garmin `userContext` with live **AQICN (`https://aqicn.org/api`)** air-quality data requiring a real `AQICN_TOKEN` (no WAQI `demo`/Shanghai fallback).
 
 ## Checklist
 
-- [x] Inspect existing repo and read current Convex docs (Vite/React quickstart, schema, actions, HTTP actions, crons, typed env vars, `@convex-dev/static-hosting`)
-- [x] Read current Garmin Connect Developer Program docs (OAuth 2.0 PKCE specification, Health API Push & Ping/Pull webhook model, Deregistration & User Permissions endpoints)
-- [x] Read AQICN / WAQI JSON API docs (`https://aqicn.org/api`)
-- [x] Scaffold Vite + React + TypeScript + Convex + `@convex-dev/static-hosting` with `deploy` script
-- [x] Implement Convex schema and indexes for OAuth state, server-only tokens, connections, 6 Garmin wellness tables, webhook audit log, and AQICN readings
-- [x] Implement Garmin OAuth 2.0 PKCE HTTP actions (`/api/garmin/oauth/start`, `/api/garmin/oauth/callback`) and server-side token exchange, refresh cron, and disconnect/registration deletion
-- [x] Implement Garmin Push, Ping/Pull (HTTP 200 immediately + async scheduled pull), Deregistration, and User Permissions Change HTTP webhook actions
-- [x] Implement automatic Demo Mode (when Garmin env vars are absent) that POSTs realistic Garmin Health API Push payloads through `/api/garmin/webhooks`
-- [x] Implement `api.garminData.getUserContext` summarizing RHR, HRV trend, SpO2, respiration, stress, sleep, and cardiopulmonary sensitivity
-- [x] Integrate live AQICN (`https://aqicn.org/api`) fetch action and personalized AQI advisory query
-- [x] Build "Connect your Garmin" onboarding step, reactive Garmin metrics panel, user-context + AQICN advisory panel, and live webhook delivery log
-- [x] Verify `npm run typecheck`, `npm run build`, anonymous Convex push (`CONVEX_AGENT_MODE=anonymous npx convex dev --once`), HTTP webhook smoke tests, and end-to-end browser verification
-- [x] Complete `README.md`, `files.md`, `task.md`, `changelog.md` and open pull request
+- [x] Research Garmin's official Personal API (`garmin/connect-personal-api-python` & Personal API OpenAPI schema: token exchange, `DailySummaryV2`, HRV, Sleep, SpO2, HTTP 204 quirks)
+- [x] Remove all mock/demo schemas, actions, webhook bypasses, WAQI `demo` fallback, and demo UI buttons across `convex/` and `src/`
+- [x] Add server-only `garminPersonalKeys` table and tighten schema (`connectionMode: "personal" | "oauth"`, `source: "garmin"`)
+- [x] Implement `convex/garminPersonalHelpers.ts` (JWT `exp`/`sub` decoder, local date-window helper, defensive parsers for DailySummaryV2, HRV, Sleep, and SpO2)
+- [x] Implement `connectGarminPersonalApi`, `syncGarminPersonalNow`, `syncAllPersonalConnections` (30-min cron), and unified `disconnectGarmin`
+- [x] Surface clean user-facing `ConvexError` messages (no raw stack traces in UI)
+- [x] Update frontend for side-by-side real Garmin Personal API Key + Business OAuth 2.0 PKCE onboarding and strict `AQICN_TOKEN` configuration guidance
+- [x] Verify `npm run typecheck`, `npm run build`, parser unit assertions, anonymous local Convex push, live HTTP endpoints, and headless Playwright browser verification
+- [x] Update `README.md`, `files.md`, `task.md`, `changelog.md`, commit, push, and open PR
 
 ## Key Architectural Decisions
 
-1. **Garmin OAuth 2.0 PKCE (not legacy OAuth 1.0a)**: Per Garmin's current Connect Developer Program specification (OAuth 1.0a retires Dec 31, 2026), implemented OAuth 2.0 with `S256` PKCE against `https://connect.garmin.com/oauth2Confirm` and `https://diauth.garmin.com/di-oauth2-service/oauth/token`, keyed by Garmin's persistent `/wellness-api/rest/user/id`. Both `GARMIN_CLIENT_ID`/`GARMIN_CLIENT_SECRET` and legacy `GARMIN_CONSUMER_KEY`/`GARMIN_CONSUMER_SECRET` env var names are accepted.
-2. **Tokens strictly server-side**: OAuth access and refresh tokens live exclusively in `garminTokens` and are accessed only by `internalQuery`/`internalMutation`/`internalAction`.
-3. **Static Hosting + `/api` HTTP prefix**: Mounted `@convex-dev/static-hosting` at `/` and moved app HTTP actions under `/api` via `defineApp({ httpPrefix: "/api" })` for fastest direct-storage static serving.
-4. **Demo data through real webhook HTTP route**: `connectDemoAndSeed`, `simulateDemoWebhookSync`, and demo `disconnectGarmin` POST authentic Garmin JSON payloads directly to `${CONVEX_SITE_URL}/api/garmin/webhooks` so the demo exercises the exact ingestion path used in production.
-5. **AQICN integration**: Server-side Convex action calls `https://api.waqi.info/feed/...` using `AQICN_TOKEN` when present, or WAQI's official `demo` token otherwise, preserving mandatory WAQI + EPA source attributions.
+1. **Zero mock/demo data**: Removed `buildDemoGarminPayloads`, `connectDemoAndSeed`, `simulateDemoWebhookSync`, `X-Doolae-Demo`, `"demo"` schema literals, and the WAQI `"demo"` token fallback. All code paths are strictly production-grade.
+2. **Real local Garmin via Garmin Personal API**: Uses `POST https://personal.connectapi.garmin.com/personalapitoken-service/personal-api/personal-api-key/token` (`Authorization: ApiKey <key>`, plain-text 24h JWT response), auto-refreshes when `< 1 hour` remains or on `401`, and syncs the last 7 local days of real watch data immediately on connect plus every 30 minutes via `convex/crons.ts`.
+3. **Strict server-side credential isolation**: Both `garminTokens` (OAuth 2.0) and `garminPersonalKeys` (Personal API key + cached JWT) are read/written exclusively by `internalQuery`/`internalMutation` and deleted immediately on disconnect.
+4. **Clean `ConvexError` propagation**: Server validation and upstream Garmin/AQICN HTTP rejections throw `ConvexError` so the React UI displays crisp actionable error messages without exposing server stack traces.
 
 ## Verification Results
 
-- `CONVEX_AGENT_MODE=anonymous npx convex dev --once`: succeeded; all 11 tables, 22 indexes, and `staticHosting` component installed cleanly.
+- `CONVEX_AGENT_MODE=anonymous npx convex dev`: all 12 tables, 24 indexes (including `garminPersonalKeys.by_user` and `garminConnections.by_mode_status`), and `staticHosting` pushed cleanly.
 - `npm run typecheck` (`tsc -b --noEmit && tsc -p convex/tsconfig.json --noEmit`): passed with 0 errors.
 - `npm run build`: passed cleanly (`dist/` bundle built in ~1.7s).
-- HTTP smoke tests against local Convex site (`http://127.0.0.1:3211`):
-  - `GET /api/garmin/webhooks/health` -> `200 OK`
-  - `GET /api/garmin/oauth/start` (demo mode) -> `302` redirect with `garmin_status=demo_required`
-  - `POST /api/garmin/webhooks` (Push) -> `200 OK`
-  - `POST /api/garmin/webhooks/ping` (Ping) -> `200 OK` immediately with `pingsQueued: 1`
-- End-to-end headless browser test (`http://127.0.0.1:5173`):
-  - Zero console errors, zero warnings, zero failed network requests.
-  - Verified Connect Demo Garmin (6 Push webhooks ingested, 5-day history populated across all 6 metric cards).
-  - Verified Haze Strain Sync (real-time update to `Sensitivity: high`, `AQI > 50` threshold, red Personalized AQI Advisory against live AQICN reading of 76 US AQI).
-  - Verified Disconnect (`deregistrations` webhook ingested, metrics hidden, user context reset cleanly to `Sensitivity: standard` / `AQI > 100`) and Reconnect.
+- Parser unit assertions (`convex/garminPersonalHelpers.ts`): all JWT, date window, DailySummaryV2, HRV, Sleep, and SpO2 assertions passed.
+- HTTP smoke tests (`http://127.0.0.1:3211`): `GET /api/garmin/webhooks/health` -> `200 OK`; `POST /api/garmin/webhooks` -> `200 OK`.
+- Headless browser verification (`http://127.0.0.1:5173`):
+  - Zero console errors and zero failed network requests on load.
+  - Zero mock/demo strings or buttons anywhere on the page.
+  - Empty Personal API key submit shows clean warning banner.
+  - Invalid Personal API key calls real `https://personal.connectapi.garmin.com` and renders clean single-sentence `ConvexError` banner with zero stack traces.
+  - Single-line non-wrapping status pills verified visually.

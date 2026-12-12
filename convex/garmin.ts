@@ -1,20 +1,28 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import { action, env, internalAction } from "./_generated/server";
 import {
   ALLOWED_GARMIN_CALLBACK_HOSTS,
-  buildDemoGarminPayloads,
-  buildGarminEndpointUrls,
   GARMIN_TOKEN_REFRESH_BUFFER_MS,
   GARMIN_TOKEN_URL,
   GARMIN_USER_ID_URL,
   GARMIN_USER_PERMISSIONS_URL,
   GARMIN_USER_REGISTRATION_URL,
-  getSiteUrl,
   normalizeSummaryKind,
   parseGarminPayloadBatch,
   resolveGarminCredentials,
 } from "./garminHelpers";
+import {
+  computeDateWindow,
+  decodePersonalJwtClaims,
+  GARMIN_PERSONAL_TOKEN_PATH,
+  GARMIN_PERSONAL_TOKEN_REFRESH_WINDOW_MS,
+  parsePersonalDailySummaries,
+  parsePersonalHrvSummaries,
+  parsePersonalSleepSummaries,
+  parsePersonalSpo2Day,
+  resolvePersonalApiBaseUrl,
+} from "./garminPersonalHelpers";
 
 interface GarminTokenResponse {
   access_token: string;
@@ -53,34 +61,438 @@ async function requestGarminTokenRefresh(params: {
   return (await resp.json()) as GarminTokenResponse;
 }
 
-async function postDemoPayloadToWebhook(
-  payload: Record<string, unknown>,
-  webhookToken?: string,
-): Promise<{ deliveredViaHttp: boolean; status?: number }> {
-  const urls = buildGarminEndpointUrls(getSiteUrl());
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-    "X-Doolae-Demo": "1",
-  };
-  if (webhookToken) {
-    headers["X-Garmin-Webhook-Token"] = webhookToken;
-  }
-
-  const resp = await fetch(urls.unifiedWebhookUrl, {
+async function exchangePersonalApiKeyForBearerToken(
+  baseUrl: string,
+  apiKey: string,
+): Promise<{ accessToken: string; expiresAtMs: number; subject?: string }> {
+  const resp = await fetch(`${baseUrl}${GARMIN_PERSONAL_TOKEN_PATH}`, {
     method: "POST",
-    headers,
-    body: JSON.stringify(payload),
+    headers: {
+      Accept: "*/*",
+      Authorization: `ApiKey ${apiKey.trim()}`,
+    },
   });
 
   if (!resp.ok) {
     const errText = await resp.text();
-    throw new Error(
-      `Demo webhook POST failed (${resp.status}): ${errText.slice(0, 200)}`,
+    if (resp.status === 401 || resp.status === 403) {
+      throw new ConvexError(
+        "Garmin rejected this Personal API key (HTTP 401/403). Verify the key was copied completely and has not expired or been revoked in Garmin Connect.",
+      );
+    }
+    throw new ConvexError(
+      `Garmin Personal API token exchange failed (HTTP ${resp.status}): ${errText.slice(0, 240)}`,
     );
   }
 
-  return { deliveredViaHttp: true, status: resp.status };
+  const accessToken = (await resp.text()).trim();
+  const { expiresAtMs, subject } = decodePersonalJwtClaims(accessToken);
+  return { accessToken, expiresAtMs, subject };
 }
+
+async function fetchPersonalJson(
+  baseUrl: string,
+  path: string,
+  bearerToken: string,
+): Promise<{ ok: boolean; status: number; data: unknown }> {
+  const resp = await fetch(`${baseUrl}${path}`, {
+    method: "GET",
+    headers: {
+      Accept: "application/json",
+      Authorization: `Bearer ${bearerToken}`,
+    },
+  });
+
+  // Garmin Personal API returns 204 No Content for empty date ranges
+  if (resp.status === 204) {
+    return { ok: true, status: 204, data: null };
+  }
+
+  if (!resp.ok) {
+    return { ok: false, status: resp.status, data: null };
+  }
+
+  const text = await resp.text();
+  if (!text.trim()) {
+    return { ok: true, status: resp.status, data: null };
+  }
+
+  return { ok: true, status: resp.status, data: JSON.parse(text) as unknown };
+}
+
+async function pullPersonalWindow(params: {
+  baseUrl: string;
+  bearerToken: string;
+  garminUserId: string;
+  startDate: string;
+  endDate: string;
+}) {
+  const { baseUrl, bearerToken, garminUserId, startDate, endDate } = params;
+
+  const [dailyRes, hrvRes, sleepRangeRes, sleepTodayRes, spo2TodayRes] =
+    await Promise.all([
+      fetchPersonalJson(
+        baseUrl,
+        `/usersummary-service/v2/dailysummaries?startDate=${startDate}&endDate=${endDate}`,
+        bearerToken,
+      ),
+      fetchPersonalJson(
+        baseUrl,
+        `/hrv-service/hrv/daily/${startDate}/${endDate}`,
+        bearerToken,
+      ),
+      fetchPersonalJson(
+        baseUrl,
+        `/sleep-service/sleep/dailySleepSummariesByDate?startDate=${startDate}&endDate=${endDate}`,
+        bearerToken,
+      ),
+      fetchPersonalJson(
+        baseUrl,
+        `/sleep-service/sleep/dailySleep?date=${endDate}`,
+        bearerToken,
+      ),
+      fetchPersonalJson(
+        baseUrl,
+        `/wellness-service/wellness/daily/spo2acclimation/${endDate}`,
+        bearerToken,
+      ),
+    ]);
+
+  // Surface 401 so caller can refresh the 24h bearer token once
+  if (
+    dailyRes.status === 401 ||
+    hrvRes.status === 401 ||
+    sleepRangeRes.status === 401
+  ) {
+    const err = new Error("UNAUTHORIZED_PERSONAL_TOKEN");
+    throw err;
+  }
+
+  const dailyBundle = dailyRes.ok
+    ? parsePersonalDailySummaries(dailyRes.data, garminUserId)
+    : { dailies: [], stresses: [], pulseOxes: [], respirations: [] };
+
+  const hrvs = hrvRes.ok
+    ? parsePersonalHrvSummaries(hrvRes.data, garminUserId)
+    : [];
+
+  const sleepMap = new Map<
+    string,
+    ReturnType<typeof parsePersonalSleepSummaries>[number]
+  >();
+  if (sleepRangeRes.ok) {
+    for (const s of parsePersonalSleepSummaries(
+      sleepRangeRes.data,
+      garminUserId,
+    )) {
+      sleepMap.set(s.calendarDate, s);
+    }
+  }
+  if (sleepTodayRes.ok) {
+    for (const s of parsePersonalSleepSummaries(
+      sleepTodayRes.data,
+      garminUserId,
+    )) {
+      sleepMap.set(s.calendarDate, s);
+    }
+  }
+  const sleeps = Array.from(sleepMap.values());
+
+  // Supplement today's SpO2 if DailySummaryV2 did not include pulseOx
+  if (
+    spo2TodayRes.ok &&
+    !dailyBundle.pulseOxes.some((p) => p.calendarDate === endDate)
+  ) {
+    const spo2Day = parsePersonalSpo2Day(
+      spo2TodayRes.data,
+      garminUserId,
+      endDate,
+    );
+    if (spo2Day) {
+      dailyBundle.pulseOxes.push(spo2Day);
+    }
+  }
+
+  return {
+    dailies: dailyBundle.dailies,
+    hrvs,
+    stresses: dailyBundle.stresses,
+    pulseOxes: dailyBundle.pulseOxes,
+    respirations: dailyBundle.respirations,
+    sleeps,
+  };
+}
+
+/**
+ * Connects a real individual Garmin Connect account via Garmin's official Personal API
+ * (https://personal.connectapi.garmin.com). Works locally and in production with zero
+ * partner approval wait. Credentials are stored server-side only.
+ */
+export const connectGarminPersonalApi = action({
+  args: {
+    userId: v.string(),
+    apiKey: v.optional(v.string()),
+    todayDate: v.optional(v.string()),
+  },
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{
+    garminUserId: string;
+    totalIngested: number;
+    startDate: string;
+    endDate: string;
+  }> => {
+    const creds = resolveGarminCredentials(env);
+    const providedKey = args.apiKey?.trim();
+    const usesEnvKey = !providedKey && Boolean(creds.personalApiKey);
+    const effectiveKey = providedKey || creds.personalApiKey;
+
+    if (!effectiveKey) {
+      throw new ConvexError(
+        "Provide your Garmin Personal API key or configure GARMIN_PERSONAL_API_KEY in Convex environment variables.",
+      );
+    }
+
+    const baseUrl = resolvePersonalApiBaseUrl(creds.personalApiBaseUrl);
+    const token = await exchangePersonalApiKeyForBearerToken(
+      baseUrl,
+      effectiveKey,
+    );
+
+    // Verify token against Garmin user profile settings to confirm live account access
+    let garminUserId = token.subject ?? `personal-${args.userId.slice(0, 12)}`;
+    let deviceName = "Garmin Connect (Personal API)";
+    const profileRes = await fetchPersonalJson(
+      baseUrl,
+      "/userprofile-service/userprofile/settings",
+      token.accessToken,
+    );
+    if (
+      profileRes.ok &&
+      profileRes.data &&
+      typeof profileRes.data === "object"
+    ) {
+      const profile = profileRes.data as Record<string, unknown>;
+      const profileId =
+        typeof profile.id === "number" || typeof profile.id === "string"
+          ? String(profile.id)
+          : typeof profile.userProfileId === "number" ||
+              typeof profile.userProfileId === "string"
+            ? String(profile.userProfileId)
+            : undefined;
+      if (profileId) {
+        garminUserId = `garmin-${profileId}`;
+      }
+      if (typeof profile.displayName === "string" && profile.displayName.trim()) {
+        deviceName = `Garmin Personal API (${profile.displayName.trim()})`;
+      }
+    }
+
+    await ctx.runMutation(internal.garminData.savePersonalConnectionAndKey, {
+      userId: args.userId,
+      garminUserId,
+      apiKey: usesEnvKey ? undefined : effectiveKey,
+      usesEnvKey,
+      accessToken: token.accessToken,
+      tokenExpiresAt: token.expiresAtMs,
+      deviceName,
+    });
+
+    const { startDate, endDate } = computeDateWindow(args.todayDate, 7);
+    const pulled = await pullPersonalWindow({
+      baseUrl,
+      bearerToken: token.accessToken,
+      garminUserId,
+      startDate,
+      endDate,
+    });
+
+    const ingested = await ctx.runMutation(
+      internal.garminData.ingestParsedSummaryBatch,
+      {
+        deliveryType: "personal_pull",
+        targetUserId: args.userId,
+        dailies: pulled.dailies,
+        hrvs: pulled.hrvs,
+        stresses: pulled.stresses,
+        pulseOxes: pulled.pulseOxes,
+        respirations: pulled.respirations,
+        sleeps: pulled.sleeps,
+      },
+    );
+
+    if (ingested.totalIngested === 0) {
+      await ctx.runMutation(internal.garminData.logWebhookEvent, {
+        userId: args.userId,
+        garminUserId,
+        deliveryType: "personal_pull",
+        summaryType: "personal_sync",
+        itemCount: 0,
+        status: "ingested",
+        detail: `Connected to Garmin Personal API (${startDate}..${endDate}); no wellness summaries recorded yet in window.`,
+      });
+    }
+
+    return {
+      garminUserId,
+      totalIngested: ingested.totalIngested,
+      startDate,
+      endDate,
+    };
+  },
+});
+
+async function runPersonalSyncForUser(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  ctx: any,
+  userId: string,
+  todayDate?: string,
+): Promise<{ totalIngested: number; startDate: string; endDate: string }> {
+  const creds = resolveGarminCredentials(env);
+  const keyDoc = await ctx.runQuery(internal.garminData.getPersonalKeyForUser, {
+    userId,
+  });
+  if (!keyDoc) {
+    throw new ConvexError(
+      "No Garmin Personal API credentials found for this user. Connect your Garmin Personal API key first.",
+    );
+  }
+
+  const effectiveKey = keyDoc.usesEnvKey
+    ? creds.personalApiKey
+    : keyDoc.apiKey;
+  if (!effectiveKey) {
+    await ctx.runMutation(internal.garminData.markConnectionNeedsReauth, {
+      userId,
+    });
+    throw new ConvexError(
+      "GARMIN_PERSONAL_API_KEY is no longer configured. Reconnect with your Personal API key.",
+    );
+  }
+
+  const baseUrl = resolvePersonalApiBaseUrl(creds.personalApiBaseUrl);
+  let accessToken: string = keyDoc.accessToken;
+
+  if (
+    keyDoc.tokenExpiresAt - Date.now() <=
+    GARMIN_PERSONAL_TOKEN_REFRESH_WINDOW_MS
+  ) {
+    const fresh = await exchangePersonalApiKeyForBearerToken(
+      baseUrl,
+      effectiveKey,
+    );
+    accessToken = fresh.accessToken;
+    await ctx.runMutation(internal.garminData.updatePersonalBearerToken, {
+      userId,
+      accessToken: fresh.accessToken,
+      tokenExpiresAt: fresh.expiresAtMs,
+    });
+  }
+
+  const { startDate, endDate } = computeDateWindow(todayDate, 7);
+
+  let pulled;
+  try {
+    pulled = await pullPersonalWindow({
+      baseUrl,
+      bearerToken: accessToken,
+      garminUserId: keyDoc.garminUserId,
+      startDate,
+      endDate,
+    });
+  } catch (err) {
+    if (
+      err instanceof Error &&
+      err.message === "UNAUTHORIZED_PERSONAL_TOKEN"
+    ) {
+      // Token may have been revoked early; force-exchange once
+      try {
+        const fresh = await exchangePersonalApiKeyForBearerToken(
+          baseUrl,
+          effectiveKey,
+        );
+        await ctx.runMutation(internal.garminData.updatePersonalBearerToken, {
+          userId,
+          accessToken: fresh.accessToken,
+          tokenExpiresAt: fresh.expiresAtMs,
+        });
+        pulled = await pullPersonalWindow({
+          baseUrl,
+          bearerToken: fresh.accessToken,
+          garminUserId: keyDoc.garminUserId,
+          startDate,
+          endDate,
+        });
+      } catch {
+        await ctx.runMutation(internal.garminData.markConnectionNeedsReauth, {
+          userId,
+        });
+        throw new ConvexError(
+          "Garmin Personal API key was rejected. Generate a new key in Garmin Connect and reconnect.",
+        );
+      }
+    } else {
+      throw err;
+    }
+  }
+
+  const ingested: { totalIngested: number } = await ctx.runMutation(
+    internal.garminData.ingestParsedSummaryBatch,
+    {
+      deliveryType: "personal_pull",
+      targetUserId: userId,
+      dailies: pulled.dailies,
+      hrvs: pulled.hrvs,
+      stresses: pulled.stresses,
+      pulseOxes: pulled.pulseOxes,
+      respirations: pulled.respirations,
+      sleeps: pulled.sleeps,
+    },
+  );
+
+  return {
+    totalIngested: ingested.totalIngested,
+    startDate,
+    endDate,
+  };
+}
+
+export const syncGarminPersonalNow = action({
+  args: {
+    userId: v.string(),
+    todayDate: v.optional(v.string()),
+  },
+  handler: async (
+    ctx,
+    args,
+  ): Promise<{ totalIngested: number; startDate: string; endDate: string }> => {
+    return await runPersonalSyncForUser(ctx, args.userId, args.todayDate);
+  },
+});
+
+export const syncAllPersonalConnections = internalAction({
+  args: {},
+  handler: async (ctx): Promise<{ checked: number; synced: number; failed: number }> => {
+    const active = await ctx.runQuery(
+      internal.garminData.getActivePersonalConnections,
+      {},
+    );
+    let synced = 0;
+    let failed = 0;
+    for (const conn of active) {
+      try {
+        await runPersonalSyncForUser(ctx, conn.userId);
+        synced += 1;
+      } catch {
+        failed += 1;
+      }
+    }
+    return { checked: active.length, synced, failed };
+  },
+});
+
+// ---- Garmin Business OAuth 2.0 PKCE + Ping/Pull Actions ----
 
 export const exchangeOAuthCode = internalAction({
   args: {
@@ -93,7 +505,7 @@ export const exchangeOAuthCode = internalAction({
     const creds = resolveGarminCredentials(env);
     if (!creds.clientId || !creds.clientSecret) {
       throw new Error(
-        "Garmin OAuth credentials are not configured in Convex environment variables.",
+        "Garmin OAuth credentials (GARMIN_CLIENT_ID / GARMIN_CLIENT_SECRET) are not configured in Convex environment variables.",
       );
     }
 
@@ -121,10 +533,11 @@ export const exchangeOAuthCode = internalAction({
 
     const tokens = (await tokenResp.json()) as GarminTokenResponse;
     if (!tokens.access_token || !tokens.refresh_token) {
-      throw new Error("Garmin OAuth token response missing access or refresh token.");
+      throw new Error(
+        "Garmin OAuth token response missing access or refresh token.",
+      );
     }
 
-    // Fetch persistent Garmin API User ID (primary identifier for Push/Ping webhooks)
     const userIdResp = await fetch(GARMIN_USER_ID_URL, {
       method: "GET",
       headers: { Authorization: `Bearer ${tokens.access_token}` },
@@ -141,7 +554,6 @@ export const exchangeOAuthCode = internalAction({
       throw new Error("Garmin /wellness-api/rest/user/id did not return userId.");
     }
 
-    // Fetch user-granted permissions (best-effort)
     let permissions: string[] = [];
     try {
       const permResp = await fetch(GARMIN_USER_PERMISSIONS_URL, {
@@ -161,7 +573,6 @@ export const exchangeOAuthCode = internalAction({
     }
 
     const now = Date.now();
-    // Garmin spec recommends subtracting >= 600s from expires_in to ensure timely refresh
     const expiresInSec = Math.max(60, (tokens.expires_in ?? 86400) - 600);
     const expiresAt = now + expiresInSec * 1000;
     const refreshTokenExpiresAt = tokens.refresh_token_expires_in
@@ -186,9 +597,11 @@ export const exchangeOAuthCode = internalAction({
 
 export const refreshExpiringTokens = internalAction({
   args: {},
-  handler: async (ctx): Promise<{ checked: number; refreshed: number; failed: number }> => {
+  handler: async (
+    ctx,
+  ): Promise<{ checked: number; refreshed: number; failed: number }> => {
     const creds = resolveGarminCredentials(env);
-    if (!creds.isLive || !creds.clientId || !creds.clientSecret) {
+    if (!creds.oauthConfigured || !creds.clientId || !creds.clientSecret) {
       return { checked: 0, refreshed: 0, failed: 0 };
     }
 
@@ -233,10 +646,6 @@ export const refreshExpiringTokens = internalAction({
   },
 });
 
-/**
- * Asynchronous Ping/Pull callback fetcher scheduled by the webhook HTTP action
- * AFTER responding HTTP 200 to Garmin (required by Garmin's 30s Ping timeout).
- */
 export const pullPingCallback = internalAction({
   args: {
     summaryType: v.string(),
@@ -253,7 +662,6 @@ export const pullPingCallback = internalAction({
         deliveryType: "ping",
         summaryType: args.summaryType,
         itemCount: 0,
-        source: "garmin",
         status: "error",
         detail: "Rejected malformed callbackURL in Garmin Ping payload.",
       });
@@ -269,7 +677,6 @@ export const pullPingCallback = internalAction({
         deliveryType: "ping",
         summaryType: args.summaryType,
         itemCount: 0,
-        source: "garmin",
         status: "error",
         detail: `Blocked untrusted callbackURL host: ${parsedUrl.hostname}`,
       });
@@ -287,7 +694,6 @@ export const pullPingCallback = internalAction({
         deliveryType: "ping",
         summaryType: args.summaryType,
         itemCount: 0,
-        source: "garmin",
         status: "ignored",
         detail: "No server-side OAuth token found for Garmin userId.",
       });
@@ -355,7 +761,6 @@ export const pullPingCallback = internalAction({
         deliveryType: "ping",
         summaryType: args.summaryType,
         itemCount: 0,
-        source: "garmin",
         status: "error",
         detail: `Ping pull failed (${pullResp.status}): ${errText.slice(0, 180)}`,
       });
@@ -372,7 +777,6 @@ export const pullPingCallback = internalAction({
     const ingestResult: { totalIngested: number } = await ctx.runMutation(
       internal.garminData.ingestParsedSummaryBatch,
       {
-        source: "garmin",
         deliveryType: "ping",
         dailies: parsed.dailies,
         hrvs: parsed.hrvs,
@@ -387,85 +791,12 @@ export const pullPingCallback = internalAction({
   },
 });
 
-/**
- * Automatic demo onboarding flow when Garmin OAuth env vars are absent.
- * Seeds 5 days of realistic Garmin Health API payloads through the real
- * /api/garmin/webhooks HTTP ingestion endpoint.
- */
-export const connectDemoAndSeed = action({
+export const disconnectGarmin = action({
   args: { userId: v.string() },
   handler: async (
     ctx,
     { userId },
-  ): Promise<{ garminUserId: string; webhooksSent: number; deliveredViaHttp: boolean }> => {
-    const creds = resolveGarminCredentials(env);
-    if (creds.isLive) {
-      throw new Error(
-        "Live Garmin OAuth credentials are configured; use the real Garmin OAuth flow instead of demo mode.",
-      );
-    }
-
-    const shortId = userId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 12) || "user";
-    const garminUserId = `demo-garmin-${shortId}`;
-
-    await ctx.runMutation(internal.garminData.upsertDemoConnection, {
-      userId,
-      garminUserId,
-      deviceName: "Garmin Forerunner 965 (Demo)",
-    });
-
-    const payloads = buildDemoGarminPayloads(garminUserId, "initial_seed");
-    let webhooksSent = 0;
-
-    for (const payload of payloads) {
-      await postDemoPayloadToWebhook(payload, creds.webhookToken);
-      webhooksSent += 1;
-    }
-
-    return { garminUserId, webhooksSent, deliveredViaHttp: true };
-  },
-});
-
-/**
- * Triggers a realistic Garmin Push webhook POST for an existing demo connection.
- */
-export const simulateDemoWebhookSync = action({
-  args: {
-    userId: v.string(),
-    scenario: v.union(v.literal("normal_sync"), v.literal("smoke_strain")),
-  },
-  handler: async (
-    ctx,
-    { userId, scenario },
-  ): Promise<{ webhooksSent: number; scenario: string }> => {
-    const creds = resolveGarminCredentials(env);
-    if (creds.isLive) {
-      throw new Error("Demo webhook simulation is disabled when live Garmin credentials are set.");
-    }
-
-    const conn = await ctx.runQuery(internal.garminData.getConnectionForUser, {
-      userId,
-    });
-    if (!conn || conn.status !== "connected") {
-      throw new Error("Connect demo Garmin first before simulating a webhook sync.");
-    }
-
-    const payloads = buildDemoGarminPayloads(conn.garminUserId, scenario);
-    for (const payload of payloads) {
-      await postDemoPayloadToWebhook(payload, creds.webhookToken);
-    }
-
-    return { webhooksSent: payloads.length, scenario };
-  },
-});
-
-/**
- * Disconnects Garmin. In live mode, calls DELETE /wellness-api/rest/user/registration
- * per Garmin's OAuth 2.0 PKCE spec. In demo mode, posts a real deregistrations webhook.
- */
-export const disconnectGarmin = action({
-  args: { userId: v.string() },
-  handler: async (ctx, { userId }): Promise<{ disconnected: boolean; mode: string }> => {
+  ): Promise<{ disconnected: boolean; mode: string }> => {
     const conn = await ctx.runQuery(internal.garminData.getConnectionForUser, {
       userId,
     });
@@ -473,7 +804,7 @@ export const disconnectGarmin = action({
       return { disconnected: true, mode: "none" };
     }
 
-    if (conn.mode === "live") {
+    if (conn.mode === "oauth") {
       const tokenDoc = await ctx.runQuery(internal.garminData.getTokensForUser, {
         userId,
       });
@@ -484,22 +815,14 @@ export const disconnectGarmin = action({
             headers: { Authorization: `Bearer ${tokenDoc.accessToken}` },
           });
         } catch {
-          // Always clear local tokens even if Garmin already invalidated the grant
+          // Clear local tokens even if Garmin already invalidated the grant
         }
       }
-      await ctx.runMutation(internal.garminData.disconnectUserConnection, {
-        userId,
-      });
-      return { disconnected: true, mode: "live" };
     }
 
-    const creds = resolveGarminCredentials(env);
-    await postDemoPayloadToWebhook(
-      {
-        deregistrations: [{ userId: conn.garminUserId }],
-      },
-      creds.webhookToken,
-    );
-    return { disconnected: true, mode: "demo" };
+    await ctx.runMutation(internal.garminData.disconnectUserConnection, {
+      userId,
+    });
+    return { disconnected: true, mode: conn.mode };
   },
 });

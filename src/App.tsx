@@ -18,6 +18,15 @@ export default function App() {
     setUserId(resetAnonymousUserId());
   };
 
+  const connectionModeLabel =
+    dashboard?.connection?.status === "connected"
+      ? dashboard.connection.mode === "oauth"
+        ? "Garmin OAuth 2.0 Live"
+        : "Garmin Personal API Live"
+      : config?.oauthConfigured
+        ? "Garmin OAuth + Personal API"
+        : "Garmin Personal API Ready";
+
   return (
     <div className="app-shell">
       <header className="topbar">
@@ -33,11 +42,13 @@ export default function App() {
 
         <div className="topbar-meta">
           <span
-            className={`pill ${config?.mode === "live" ? "pill-good" : "pill-info"}`}
+            className={`pill ${
+              dashboard?.connection?.status === "connected"
+                ? "pill-good"
+                : "pill-info"
+            }`}
           >
-            {config?.mode === "live"
-              ? "Garmin Live OAuth 2.0"
-              : "Garmin Automatic Demo Mode"}
+            {connectionModeLabel}
           </span>
           <span className="pill mono" title="Per-browser anonymous user id">
             {userId}

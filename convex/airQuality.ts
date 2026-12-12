@@ -1,11 +1,6 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
-import {
-  action,
-  env,
-  internalMutation,
-  query,
-} from "./_generated/server";
+import { action, env, internalMutation, query } from "./_generated/server";
 import { computeUserContext } from "./garminHelpers";
 
 const WAQI_FEED_BASE = "https://api.waqi.info/feed";
@@ -37,7 +32,13 @@ interface WaqiResponse {
 
 export function classifyAqi(aqi: number): {
   level: string;
-  severity: "good" | "moderate" | "sensitive" | "unhealthy" | "very_unhealthy" | "hazardous";
+  severity:
+    | "good"
+    | "moderate"
+    | "sensitive"
+    | "unhealthy"
+    | "very_unhealthy"
+    | "hazardous";
 } {
   if (aqi <= 50) return { level: "Good", severity: "good" };
   if (aqi <= 100) return { level: "Moderate", severity: "moderate" };
@@ -53,7 +54,6 @@ export const saveAirQualityReading = internalMutation({
   args: {
     userId: v.string(),
     requestedLocation: v.string(),
-    tokenMode: v.union(v.literal("live"), v.literal("demo")),
     aqi: v.number(),
     dominantPollutant: v.optional(v.string()),
     stationIdx: v.optional(v.number()),
@@ -87,8 +87,7 @@ export const saveAirQualityReading = internalMutation({
 
 /**
  * Fetches live Air Quality data from https://aqicn.org/api (api.waqi.info/feed).
- * Uses Convex env var AQICN_TOKEN when configured, otherwise falls back to WAQI's
- * official "demo" token so the integration works immediately out of the box.
+ * Requires a real AQICN_TOKEN configured in Convex environment variables.
  */
 export const refreshAirQuality = action({
   args: {
@@ -103,11 +102,13 @@ export const refreshAirQuality = action({
   ): Promise<{
     aqi: number;
     stationName: string;
-    tokenMode: "live" | "demo";
   }> => {
-    const rawToken = env.AQICN_TOKEN?.trim();
-    const tokenMode: "live" | "demo" = rawToken ? "live" : "demo";
-    const token = rawToken || "demo";
+    const token = env.AQICN_TOKEN?.trim();
+    if (!token) {
+      throw new ConvexError(
+        "AQICN_TOKEN is not configured in Convex environment variables. Get a free token at https://aqicn.org/data-platform/token/ and run: npx convex env set AQICN_TOKEN '<your-token>'",
+      );
+    }
 
     let feedSegment: string;
     let requestedLocation: string;
@@ -123,17 +124,16 @@ export const refreshAirQuality = action({
       requestedLocation = cleaned;
     }
 
-    // WAQI's official "demo" token serves the live Shanghai feed regardless of city.
-    const effectiveSegment = tokenMode === "demo" ? "shanghai" : feedSegment;
-    const url = `${WAQI_FEED_BASE}/${effectiveSegment}/?token=${encodeURIComponent(token)}`;
-
+    const url = `${WAQI_FEED_BASE}/${feedSegment}/?token=${encodeURIComponent(token)}`;
     const resp = await fetch(url, {
       method: "GET",
       headers: { Accept: "application/json" },
     });
 
     if (!resp.ok) {
-      throw new Error(`AQICN API request failed with HTTP ${resp.status}`);
+      throw new ConvexError(
+        `AQICN API request failed with HTTP ${resp.status}.`,
+      );
     }
 
     const json = (await resp.json()) as WaqiResponse;
@@ -142,13 +142,15 @@ export const refreshAirQuality = action({
         typeof json.data === "string"
           ? json.data
           : "Unknown AQICN error response";
-      throw new Error(`AQICN API error: ${errMsg}`);
+      throw new ConvexError(`AQICN API error: ${errMsg}`);
     }
 
     const data = json.data;
     const aqiNum = Number(data.aqi);
     if (!Number.isFinite(aqiNum)) {
-      throw new Error("AQICN station returned a non-numeric AQI reading.");
+      throw new ConvexError(
+        "AQICN station returned a non-numeric AQI reading.",
+      );
     }
 
     const iaqi = data.iaqi ?? {};
@@ -180,8 +182,11 @@ export const refreshAirQuality = action({
       )
       .map((a) => ({ name: a.name, url: a.url }));
 
-    // Ensure mandatory World Air Quality Index attribution is always present per ToS
-    if (!attributions.some((a) => a.url.includes("waqi.info") || a.url.includes("aqicn.org"))) {
+    if (
+      !attributions.some(
+        (a) => a.url.includes("waqi.info") || a.url.includes("aqicn.org"),
+      )
+    ) {
       attributions.push({
         name: "World Air Quality Index Project",
         url: "https://aqicn.org/",
@@ -193,7 +198,6 @@ export const refreshAirQuality = action({
     await ctx.runMutation(internal.airQuality.saveAirQualityReading, {
       userId: args.userId,
       requestedLocation,
-      tokenMode,
       aqi: Math.round(aqiNum),
       dominantPollutant: data.dominentpol,
       stationIdx: data.idx,
@@ -216,7 +220,6 @@ export const refreshAirQuality = action({
     return {
       aqi: Math.round(aqiNum),
       stationName,
-      tokenMode,
     };
   },
 });
