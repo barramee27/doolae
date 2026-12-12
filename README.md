@@ -1,18 +1,22 @@
-# doolae — Garmin Health Integration & Personalized Air Quality
+# doolae — Production Garmin Health Integration & Personalized Air Quality
 
-**doolae** is a personal air-quality assistant built for the Grok Bot hackathon in Chiang Mai. This repository implements the **Garmin Connect Health API integration** (OAuth 2.0 PKCE + Push/Ping webhook ingestion + automatic demo mode + reactive user context summary) paired with live **AQICN (`https://aqicn.org/api`)** air-quality readings for personalized air-quality advisories.
+**doolae** is a personal air-quality assistant built on **Convex + Vite + React + TypeScript**. It connects to your **real Garmin Connect account** — either locally right now via **Garmin's official Personal API (`https://personal.connectapi.garmin.com`)** or in multi-user production via **Garmin Connect Developer Program OAuth 2.0 PKCE + Push/Ping webhooks** — and pairs your live biometrics with real **AQICN (`https://aqicn.org/api`)** station data.
+
+There is **no mock or demo data** anywhere in this codebase; every metric, token exchange, sync, and AQI reading comes exclusively from live Garmin and AQICN APIs.
 
 ## Stack
 
-- **Backend**: [Convex](https://docs.convex.dev/) (schema, queries, mutations, actions, HTTP actions, cron jobs, typed `env`)
-- **Frontend**: Vite + React 19 + TypeScript
-- **Hosting**: `@convex-dev/static-hosting` mounted at `/`, with app HTTP actions namespaced under `/api` (`defineApp({ httpPrefix: "/api" })`)
-- **Wearable API**: Garmin Connect Developer Program — Health API (OAuth 2.0 with PKCE `S256`, Push & Ping/Pull webhooks, Deregistration & User Permissions webhooks)
+- **Backend**: [Convex](https://docs.convex.dev/) (schema, reactive queries, mutations, actions, HTTP actions, cron jobs, typed `env`)
+- **Frontend**: Vite 6 + React 19 + TypeScript
+- **Hosting**: `@convex-dev/static-hosting` mounted at `/`, with app HTTP actions under `/api` (`defineApp({ httpPrefix: "/api" })`)
+- **Wearable APIs**:
+  1. **Garmin Connect Personal API** (`https://personal.connectapi.garmin.com`) — official self-serve API key flow for individual accounts (works immediately on `localhost` with zero partner review and no webhook tunnel).
+  2. **Garmin Connect Developer Program Health API** — OAuth 2.0 with PKCE (`S256`) + Push, Ping/Pull, Deregistration, and User Permissions webhooks for multi-user deployments.
 - **Air Quality API**: [AQICN / World Air Quality Index JSON API](https://aqicn.org/api/) (`https://api.waqi.info/feed/...`)
 
 ---
 
-## Local Development (No Convex Login Required)
+## Connect Your Real Garmin Locally (Step by Step)
 
 ### 1. Install dependencies
 
@@ -20,23 +24,38 @@
 npm install
 ```
 
-### 2. Start the anonymous local Convex backend
+### 2. Start the local Convex backend
 
-Run a one-shot push (generates `convex/_generated/*` and `.env.local`):
-
-```bash
-CONVEX_AGENT_MODE=anonymous npx convex dev --once
-```
-
-Or keep the local Convex dev server running continuously in Terminal 1:
+In Terminal 1:
 
 ```bash
 CONVEX_AGENT_MODE=anonymous npx convex dev
 ```
 
-This runs the Convex client endpoint at `http://127.0.0.1:3210` and the Convex HTTP actions endpoint at `http://127.0.0.1:3211`.
+This runs the local Convex backend at `http://127.0.0.1:3210` and HTTP actions at `http://127.0.0.1:3211`.
 
-### 3. Start the Vite frontend
+### 3. Get your real Garmin Personal API Key
+
+1. Sign in to [Garmin Connect Web → Account Settings](https://connect.garmin.com/modern/settings).
+2. Open **Personal API Key** and select **Create Key**.
+3. Copy the key immediately (Garmin only displays it once).
+
+You can either:
+- **Paste it directly** into the **"Connect your Garmin"** card in the UI (stored server-side only in `garminPersonalKeys`, never returned by any query), **OR**
+- **Set it as a Convex environment variable**:
+  ```bash
+  npx convex env set GARMIN_PERSONAL_API_KEY 'your-personal-api-key'
+  ```
+
+### 4. Set your real AQICN token (for Chiang Mai or any station worldwide)
+
+Get a free token at [aqicn.org/data-platform/token](https://aqicn.org/data-platform/token/) and set it on Convex:
+
+```bash
+npx convex env set AQICN_TOKEN 'your-aqicn-token'
+```
+
+### 5. Start the Vite frontend
 
 In Terminal 2:
 
@@ -44,9 +63,9 @@ In Terminal 2:
 npm run dev
 ```
 
-Open `http://localhost:5173`. Without Garmin env vars set, the app automatically runs in **Demo Mode** and sends realistic multi-day Garmin Push JSON payloads through the real `POST /api/garmin/webhooks` HTTP ingestion endpoint.
+Open `http://localhost:5173`, connect your Garmin Personal API key, and your real last 7 days of daily summaries, resting heart rate, overnight HRV, SpO2, respiration, stress, Body Battery, and sleep will sync immediately (and refresh automatically every 30 minutes via `convex/crons.ts`).
 
-### 4. Typecheck and production build
+### 6. Typecheck & Production Build
 
 ```bash
 npm run typecheck
@@ -64,87 +83,60 @@ npx convex login
 npm run deploy
 ```
 
-`npm run deploy` executes `npx @convex-dev/static-hosting deploy`, which:
-1. Builds `dist/` with your production `VITE_CONVEX_URL`
-2. Deploys the Convex backend (`convex/`)
-3. Uploads the static frontend assets to Convex storage so your app is served at `https://<your-deployment>.convex.site/` alongside your HTTP actions at `https://<your-deployment>.convex.site/api/...`
+`npm run deploy` runs `npx @convex-dev/static-hosting deploy`, building `dist/`, deploying `convex/`, and uploading static frontend assets to Convex storage at `https://<deployment>.convex.site/` alongside HTTP actions at `https://<deployment>.convex.site/api/...`.
 
 ---
 
 ## Convex Environment Variables
 
-Set these per deployment via the Convex Dashboard or CLI (`npx convex env set NAME 'value'`):
+Set per deployment via the Convex Dashboard or CLI (`npx convex env set NAME 'value'`):
 
-| Variable | Required? | Purpose |
+| Variable | When Needed | Purpose |
 | --- | --- | --- |
-| `GARMIN_CLIENT_ID` | Optional (enables Live OAuth) | Garmin OAuth 2.0 Client ID (alias: `GARMIN_CONSUMER_KEY` is also accepted as fallback). If absent, automatic Demo Mode is enabled. |
-| `GARMIN_CLIENT_SECRET` | Optional (enables Live OAuth) | Garmin OAuth 2.0 Client Secret (alias: `GARMIN_CONSUMER_SECRET` is also accepted as fallback). Stored server-side only. |
+| `GARMIN_PERSONAL_API_KEY` | Optional (Personal API) | Server-side Garmin Connect Personal API key for one-click Personal API connection. Alternatively, users can submit their own key via the UI (stored server-side only). |
+| `GARMIN_PERSONAL_API_BASE_URL` | Optional | Override base URL for Garmin Personal API (defaults to `https://personal.connectapi.garmin.com`). |
+| `GARMIN_CLIENT_ID` | Production multi-user OAuth | Garmin OAuth 2.0 Client ID (legacy `GARMIN_CONSUMER_KEY` alias also supported). |
+| `GARMIN_CLIENT_SECRET` | Production multi-user OAuth | Garmin OAuth 2.0 Client Secret (legacy `GARMIN_CONSUMER_SECRET` alias also supported). Stored server-side only. |
 | `GARMIN_WEBHOOK_TOKEN` | Recommended in prod | Shared secret verified on incoming Garmin webhook calls via `?token=<value>` query parameter or `X-Garmin-Webhook-Token` header. |
-| `APP_URL` | Optional | Fallback frontend URL to redirect to after OAuth callback (defaults to `CONVEX_SITE_URL` or the `returnTo` URL passed on OAuth start). |
-| `AQICN_TOKEN` | Optional (recommended) | Free API token from [aqicn.org/data-platform/token](https://aqicn.org/data-platform/token/). If unset, uses WAQI's official `demo` token (which WAQI pins to Shanghai). |
-
-Example CLI setup on a cloud deployment:
-
-```bash
-npx convex env set GARMIN_CLIENT_ID 'your-garmin-client-id'
-npx convex env set GARMIN_CLIENT_SECRET 'your-garmin-client-secret'
-npx convex env set GARMIN_WEBHOOK_TOKEN "$(openssl rand -hex 24)"
-npx convex env set AQICN_TOKEN 'your-waqi-api-token'
-```
+| `APP_URL` | Optional | Fallback frontend URL to redirect to after OAuth callback (defaults to `CONVEX_SITE_URL` or the `returnTo` query parameter). |
+| `AQICN_TOKEN` | Required for live AQI | Free API token from [aqicn.org/data-platform/token](https://aqicn.org/data-platform/token/). No demo/mock fallback is used. |
 
 ---
 
-## Garmin Developer Portal Configuration
+## Garmin Personal API Endpoints Used
 
-Replace `<deployment>` with your Convex deployment slug (found in the Convex Dashboard under **Settings → URL and Deploy Key**, using the `.convex.site` host — **not** `.convex.cloud`).
+All requests run strictly server-side from Convex actions (`convex/garmin.ts`):
 
-Because `convex/convex.config.ts` mounts `@convex-dev/static-hosting` at `/` and sets `httpPrefix: "/api"` for app HTTP actions, all Garmin routes live under `/api/garmin/...`.
+- **Token exchange (API Key → 24h JWT Bearer token)**: `POST /personalapitoken-service/personal-api/personal-api-key/token` (`Authorization: ApiKey <key>`, returns plain-text JWT; auto-refreshed when `< 1 hour` remains or on HTTP `401`)
+- **Account verification**: `GET /userprofile-service/userprofile/settings`
+- **Daily summaries V2** (steps, calories, resting/min/max HR, stress, Body Battery, respiration, SpO2): `GET /usersummary-service/v2/dailysummaries?startDate={YYYY-MM-DD}&endDate={YYYY-MM-DD}`
+- **HRV daily summaries**: `GET /hrv-service/hrv/daily/{startDate}/{endDate}`
+- **Sleep summaries**: `GET /sleep-service/sleep/dailySleepSummariesByDate?startDate={startDate}&endDate={endDate}` + `GET /sleep-service/sleep/dailySleep?date={today}`
+- **SpO2 acclimation fallback**: `GET /wellness-service/wellness/daily/spo2acclimation/{YYYY-MM-DD}`
 
-### 1. OAuth 2.0 PKCE App Settings
+---
 
-- **Authorization URL (used by backend)**: `https://connect.garmin.com/oauth2Confirm` (`code_challenge_method=S256`)
-- **Token / Refresh URL (used by backend)**: `https://diauth.garmin.com/di-oauth2-service/oauth/token`
-- **OAuth Redirect URI (register in Garmin Developer Portal)**:
+## Garmin Developer Portal Configuration (Multi-User OAuth 2.0 + Webhooks)
+
+Replace `<deployment>` with your Convex deployment slug using the `.convex.site` host (not `.convex.cloud`).
+
+### OAuth 2.0 PKCE App Settings
+
+- **Authorization URL**: `https://connect.garmin.com/oauth2Confirm` (`code_challenge_method=S256`)
+- **Token / Refresh URL**: `https://diauth.garmin.com/di-oauth2-service/oauth/token`
+- **OAuth Redirect URI**:
   ```text
   https://<deployment>.convex.site/api/garmin/oauth/callback
   ```
-- **OAuth Start URL (used by frontend)**:
+- **OAuth Start URL**:
   ```text
   https://<deployment>.convex.site/api/garmin/oauth/start?userId=<userId>&returnTo=<frontendUrl>
   ```
 
-### 2. Health API Webhook Endpoints (`https://apis.garmin.com/tools/endpoints`)
+### Health API Webhook Endpoints (`https://apis.garmin.com/tools/endpoints`)
 
-Garmin allows pointing all enabled Health API summary feeds (Starter Push or Enterprise Ping/Pull), Deregistrations, and User Permissions Change to a single unified endpoint — or to explicit routes. If you set `GARMIN_WEBHOOK_TOKEN`, append `?token=<GARMIN_WEBHOOK_TOKEN>` to each URL.
+Append `?token=<GARMIN_WEBHOOK_TOKEN>` when `GARMIN_WEBHOOK_TOKEN` is set:
 
-- **Unified Webhook URL (recommended for all enabled data types)**:
-  ```text
-  https://<deployment>.convex.site/api/garmin/webhooks?token=<GARMIN_WEBHOOK_TOKEN>
-  ```
-- **Explicit / Optional Route Aliases**:
-  - Push: `https://<deployment>.convex.site/api/garmin/webhooks/push?token=<GARMIN_WEBHOOK_TOKEN>`
-  - Ping/Pull: `https://<deployment>.convex.site/api/garmin/webhooks/ping?token=<GARMIN_WEBHOOK_TOKEN>`
-  - Deregistrations: `https://<deployment>.convex.site/api/garmin/webhooks/deregistration?token=<GARMIN_WEBHOOK_TOKEN>`
-  - Per-type prefix routes also supported: `/api/garmin/webhooks/dailies`, `/hrv`, `/stressDetails`, `/pulseOx`, `/respiration`, `/sleeps`
-  - Liveness check (`GET`): `https://<deployment>.convex.site/api/garmin/webhooks/health`
-
-**Enable these Health API feeds in the Garmin Portal**:
-- Daily Summaries (`dailies`)
-- HRV Summaries (`hrv`)
-- Stress Details (`stressDetails`)
-- Pulse Ox (`pulseOx`)
-- Respiration (`respiration` / `allDayRespiration`)
-- Sleep Summaries (`sleeps`)
-- Deregistrations (`deregistrations`)
-- User Permissions Change (`userPermissionsChange`)
-
----
-
-## Real vs. Demo Behavior
-
-| Capability | Real (Live Mode) | Demo Mode (Automatic when Garmin env vars are absent) |
-| --- | --- | --- |
-| **Garmin OAuth 2.0 PKCE** | Real 302 redirect to `connect.garmin.com/oauth2Confirm` with S256 PKCE, server-side token exchange at `diauth.garmin.com`, `/wellness-api/rest/user/id` + `/user/permissions` fetch, server-only `garminTokens` storage, scheduled refresh token rotation (`crons.ts`), and `DELETE /user/registration` on disconnect. | Creates a demo connection (`demo-garmin-...`) without redirecting to Garmin. |
-| **Garmin Webhook Ingestion** | Real `POST /api/garmin/webhooks` handling Push summaries directly, Ping callbacks asynchronously (HTTP 200 immediately + scheduled `pullPingCallback` action with Bearer auth & host allowlist), `deregistrations`, and `userPermissionsChange`. | Uses the **exact same** `POST /api/garmin/webhooks` HTTP endpoint with authentic Garmin Health API Push JSON payloads (`dailies`, `hrv`, `stressDetails`, `pulseOx`, `allDayRespiration`, `sleeps`, and `deregistrations`). |
-| **User Context Summary** | Real reactive Convex query (`api.garminData.getUserContext`) computing RHR baseline, 7-day HRV trend, SpO2, respiration, stress, sleep, and cardiopulmonary sensitivity / AQI threshold. | Identical code path. |
-| **AQICN Air Quality** | Real server-side HTTP fetch to `https://api.waqi.info/feed/{city|geo}/?token=<AQICN_TOKEN>` with mandatory WAQI & originating EPA attribution. | Real live HTTP fetch to `https://api.waqi.info/feed/shanghai/?token=demo` until `AQICN_TOKEN` is set. |
+- **Unified Webhook URL**: `https://<deployment>.convex.site/api/garmin/webhooks`
+- **Explicit Aliases**: `/api/garmin/webhooks/push`, `/api/garmin/webhooks/ping`, `/api/garmin/webhooks/deregistration`, and per-summary prefix routes (`/dailies`, `/hrv`, `/stressDetails`, `/pulseOx`, `/respiration`, `/sleeps`)
+- **Health check (`GET`)**: `https://<deployment>.convex.site/api/garmin/webhooks/health`
